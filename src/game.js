@@ -93,20 +93,19 @@ window.RetroSurvivor = window.RetroSurvivor || {};
             this.resume();
           }
         }
-        if (k === 'i') {
-          if (this.state === 'playing' || this.state === 'inventory' || this.inventoryOpen) {
-            this.toggleInventory();
-          }
+        const canTogglePanel =
+          this.state === 'playing' ||
+          this.state === 'inventory' ||
+          this.state === 'stats' ||
+          this.state === 'skills';
+        if (k === 'i' && canTogglePanel) {
+          this.toggleInventory();
         }
-        if (k === 'c') {
-          if (this.state === 'playing' || this.state === 'stats' || this.statsOpen) {
-            this.toggleStats();
-          }
+        if (k === 'c' && canTogglePanel) {
+          this.toggleStats();
         }
-        if (k === 't') {
-          if (this.state === 'playing' || this.state === 'skills' || this.skillsOpen) {
-            this.toggleSkills();
-          }
+        if (k === 't' && canTogglePanel) {
+          this.toggleSkills();
         }
         if (k === ',' || k === '<') {
           if (this.state === 'playing') this.changeSpeed(-1);
@@ -287,8 +286,37 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       return this.gameSpeed;
     }
 
+    closeOtherPanels(except) {
+      if (except !== 'inventory' && this.inventoryOpen) {
+        this.inventoryOpen = false;
+        if (this.state === 'inventory') {
+          this.state = 'playing';
+          this.lastFrameTime = performance.now();
+        }
+        if (this.callbacks.onInventoryToggle) this.callbacks.onInventoryToggle(false, this);
+      }
+      if (except !== 'stats' && this.statsOpen) {
+        this.statsOpen = false;
+        if (this.state === 'stats') {
+          this.state = 'playing';
+          this.lastFrameTime = performance.now();
+        }
+        if (this.callbacks.onStatsToggle) this.callbacks.onStatsToggle(false, this);
+      }
+      if (except !== 'skills' && this.skillsOpen) {
+        this.skillsOpen = false;
+        if (this.state === 'skills') {
+          this.state = 'playing';
+          this.lastFrameTime = performance.now();
+        }
+        if (this.callbacks.onSkillsToggle) this.callbacks.onSkillsToggle(false, this);
+      }
+    }
+
     toggleInventory() {
-      if (!this.inventoryOpen && this.state === 'playing') {
+      if (!this.inventoryOpen) {
+        this.closeOtherPanels('inventory');
+        if (this.state !== 'playing') return;
         this.inventoryOpen = true;
         const shouldPause = RS.save.data.pauseOnInventory !== false;
         if (shouldPause) {
@@ -296,7 +324,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         }
         RS.audio.playClick();
         if (this.callbacks.onInventoryToggle) this.callbacks.onInventoryToggle(true, this);
-      } else if (this.inventoryOpen) {
+      } else {
         this.inventoryOpen = false;
         if (this.state === 'inventory') {
           this.state = 'playing';
@@ -319,7 +347,9 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     }
 
     toggleStats() {
-      if (!this.statsOpen && this.state === 'playing') {
+      if (!this.statsOpen) {
+        this.closeOtherPanels('stats');
+        if (this.state !== 'playing') return;
         this.statsOpen = true;
         const shouldPause = RS.save.data.pauseOnStats !== false;
         if (shouldPause) {
@@ -327,7 +357,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         }
         RS.audio.playClick();
         if (this.callbacks.onStatsToggle) this.callbacks.onStatsToggle(true, this);
-      } else if (this.statsOpen) {
+      } else {
         this.statsOpen = false;
         if (this.state === 'stats') {
           this.state = 'playing';
@@ -382,7 +412,9 @@ window.RetroSurvivor = window.RetroSurvivor || {};
 
     // --- T-KEY SKILL TREE ---
     toggleSkills() {
-      if (!this.skillsOpen && this.state === 'playing') {
+      if (!this.skillsOpen) {
+        this.closeOtherPanels('skills');
+        if (this.state !== 'playing') return;
         this.skillsOpen = true;
         const shouldPause = RS.save.data.pauseOnSkills !== false;
         if (shouldPause) {
@@ -390,7 +422,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         }
         RS.audio.playClick();
         if (this.callbacks.onSkillsToggle) this.callbacks.onSkillsToggle(true, this);
-      } else if (this.skillsOpen) {
+      } else {
         this.skillsOpen = false;
         if (this.state === 'skills') {
           this.state = 'playing';
@@ -1419,13 +1451,15 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         this.spawnLootDrop(e.x - 32, e.y + 12, allowMythic ? 'legendary' : 'rare');
         const secondRar = allowMythic && Math.random() < 0.25 ? 'mythic' : (Math.random() < 0.45 ? 'legendary' : 'rare');
         this.spawnLootDrop(e.x + 32, e.y + 12, secondRar);
-        // Auto-activate global magnet immediately on boss kill!
+        // Auto-activate global magnet immediately on boss kill (Chest + Coins + All Loot)!
         RS.audio.playMagnet();
         this.gems.forEach((g) => (g.magnetized = true));
-        this.pickups.forEach((item) => { if (item.kind === 'coin') item.magnetized = true; });
+        this.pickups.forEach((item) => {
+          if (item.kind === 'coin' || item.kind === 'chest') item.magnetized = true;
+        });
         this.lootDrops.forEach((d) => (d.magnetized = true));
         this.triggerShake(0.3, 7);
-        this.showBanner('✨ 보스 처치! 보물상자 드랍 & 전체 전리품 자동 흡수!');
+        this.showBanner('✨ 보스 처치! 보물상자 & 전체 전리품 자동 흡수!');
       } else {
         // Grant EXP immediately on kill (no need to run around picking up gems!)
         this.gainExp(e.exp);
@@ -1792,9 +1826,10 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         pk.bob += dt * 4;
         const dist = Math.hypot(p.x - pk.x, p.y - pk.y);
 
-        if (pk.kind === 'coin' && (pk.magnetized || dist < magR)) {
-          pk.x += ((p.x - pk.x) / (dist || 1)) * 520 * dt;
-          pk.y += ((p.y - pk.y) / (dist || 1)) * 520 * dt;
+        if ((pk.kind === 'coin' && (pk.magnetized || dist < magR)) || (pk.kind === 'chest' && pk.magnetized)) {
+          const pullSpd = pk.kind === 'chest' ? 420 : 680;
+          pk.x += ((p.x - pk.x) / (dist || 1)) * pullSpd * dt;
+          pk.y += ((p.y - pk.y) / (dist || 1)) * pullSpd * dt;
         }
 
         if (dist < pk.radius + p.radius + 6) {
@@ -1834,13 +1869,15 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       }
 
       // Diablo-style Loot Drops on ground
+      const autoSellCfg = RS.save.data.autoSell || {};
       for (let i = this.lootDrops.length - 1; i >= 0; i--) {
         const drop = this.lootDrops[i];
         drop.bob += dt * 4.5;
         const dist = Math.hypot(p.x - drop.x, p.y - drop.y);
-        if (drop.magnetized && p.inventory.length < 20) {
-          drop.x += ((p.x - drop.x) / (dist || 1)) * 540 * dt;
-          drop.y += ((p.y - drop.y) / (dist || 1)) * 540 * dt;
+        const canAutoSell = drop.item.rarity !== 'legendary' && drop.item.rarity !== 'mythic' && autoSellCfg[drop.item.rarity];
+        if (drop.magnetized && (p.inventory.length < 20 || canAutoSell)) {
+          drop.x += ((p.x - drop.x) / (dist || 1)) * 680 * dt;
+          drop.y += ((p.y - drop.y) / (dist || 1)) * 680 * dt;
         }
         if (dist < drop.radius + p.radius + 10) {
           const autoSell = RS.save.data.autoSell || {};
@@ -2002,8 +2039,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     }
 
     triggerShake(duration, mag) {
-      this.shakeTime = Math.max(this.shakeTime, duration);
-      this.shakeMag = Math.max(this.shakeMag, mag);
+      // Screen shake disabled
     }
 
     showBanner(text) {
