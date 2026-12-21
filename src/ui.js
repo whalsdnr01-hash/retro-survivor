@@ -740,12 +740,13 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     if ($('chk-auto-rare')) $('chk-auto-rare').checked = !!auto.rare;
   }
 
-  function renderInventoryModal() {
-    if (!game || !game.player) return;
-    const p = game.player;
-    $('inv-gold').textContent = game.runGold;
-    $('inv-count').textContent = `${p.inventory.length}/20`;
-    if ($('inv-avg-ilv')) $('inv-avg-ilv').textContent = RS.loot.getAverageItemLevel(p.equipment);
+  function renderInventoryModal(titlePreview = false) {
+    const inGame = !titlePreview && game && game.player && game.state !== 'title';
+    const eq = inGame ? game.player.equipment : (save.data.equipment || {});
+    const bag = inGame ? game.player.inventory : [];
+    $('inv-gold').textContent = inGame ? game.runGold : save.data.gold;
+    $('inv-count').textContent = `${bag.length}/20`;
+    if ($('inv-avg-ilv')) $('inv-avg-ilv').textContent = RS.loot.getAverageItemLevel(eq);
     syncAutoSellCheckboxes();
 
     // 1. Equipped 6 slots (Weapon, Armor, Gloves, Amulet, Ring 1, Ring 2)
@@ -760,7 +761,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       { key: 'ring2', label: '반지 2' },
     ];
     slotList.forEach(({ key: slotKey, label }) => {
-      const item = p.equipment[slotKey];
+      const item = eq[slotKey];
       const div = document.createElement('div');
       const isSel = selectedInvRef && selectedInvRef.source === 'equip' && selectedInvRef.slot === slotKey;
       div.className = 'equip-slot' + (item ? ` rarity-${item.rarity}` : '') + (isSel ? ' selected' : '');
@@ -786,35 +787,50 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       div.addEventListener('click', () => {
         audio.playClick();
         selectedInvRef = item ? { source: 'equip', slot: slotKey } : null;
-        renderInventoryModal();
+        renderInventoryModal(!inGame);
       });
       eqWrap.appendChild(div);
     });
 
-    // 2. Live Total Character Stats
+    // 2. Live Total Character Stats (or Equipment Bonus summary on Title)
     const statsBox = $('inv-stats');
-    statsBox.innerHTML = `
-      <div>체력: <strong>${Math.ceil(p.hp)}/${Math.ceil(p.maxHp)}</strong></div>
-      <div>방어력: <strong>${game.getArmor()}</strong></div>
-      <div>공격력: <strong>${Math.round(game.getMight() * 100)}%</strong></div>
-      <div>공격속도: <strong>${Math.round(game.getAttackSpeedMult() * 100)}%</strong></div>
-      <div>치명타: <strong>${Math.round(game.getCritChance() * 100)}%</strong></div>
-      <div>이동속도: <strong>${Math.round(game.getSpeed())}</strong></div>
-      <div>쿨타임: <strong>${Math.round(game.getCooldownMult() * 100)}%</strong></div>
-      <div>생명력흡수: <strong>${game.getLifesteal().toFixed(1)}%</strong></div>
-      <div>HP재생: <strong>+${game.getEquipBonus('regen')}/초</strong></div>
-      <div>골드배율: <strong>${Math.round(game.getGreedMult() * 100)}%</strong></div>
-    `;
+    if (inGame) {
+      const p = game.player;
+      statsBox.innerHTML = `
+        <div>체력: <strong>${Math.ceil(p.hp)}/${Math.ceil(p.maxHp)}</strong></div>
+        <div>방어력: <strong>${game.getArmor()}</strong></div>
+        <div>공격력: <strong>${Math.round(game.getMight() * 100)}%</strong></div>
+        <div>공격속도: <strong>${Math.round(game.getAttackSpeedMult() * 100)}%</strong></div>
+        <div>치명타: <strong>${Math.round(game.getCritChance() * 100)}%</strong></div>
+        <div>이동속도: <strong>${Math.round(game.getSpeed())}</strong></div>
+        <div>쿨타임: <strong>${Math.round(game.getCooldownMult() * 100)}%</strong></div>
+        <div>생명력흡수: <strong>${game.getLifesteal().toFixed(1)}%</strong></div>
+        <div>HP재생: <strong>+${game.getEquipBonus('regen')}/초</strong></div>
+        <div>골드배율: <strong>${Math.round(game.getGreedMult() * 100)}%</strong></div>
+      `;
+    } else {
+      const sumStat = (k) => Object.values(eq).reduce((s, it) => s + ((it && it.stats && it.stats[k]) || 0), 0);
+      statsBox.innerHTML = `
+        <div>장비 HP: <strong>+${sumStat('maxHp')}</strong></div>
+        <div>장비 방어: <strong>+${sumStat('armor')}</strong></div>
+        <div>장비 공%: <strong>+${sumStat('might')}%</strong></div>
+        <div>장비 공속: <strong>+${sumStat('atkSpeed')}%</strong></div>
+        <div>장비 치명: <strong>+${sumStat('crit')}%</strong></div>
+        <div>장비 이속: <strong>+${sumStat('speed')}%</strong></div>
+        <div>장비 쿨감: <strong>-${sumStat('cooldown')}%</strong></div>
+        <div>장비 피흡: <strong>+${sumStat('lifesteal')}%</strong></div>
+      `;
+    }
 
     // 3. 20-Slot Diablo Bag Grid
     const bagGrid = $('bag-grid');
     bagGrid.innerHTML = '';
     for (let i = 0; i < 20; i++) {
-      const item = p.inventory[i];
+      const item = bag[i];
       const cell = document.createElement('div');
       const isSel = item && selectedInvRef && selectedInvRef.source === 'bag' && selectedInvRef.uid === item.uid;
       cell.className = 'bag-cell' + (item ? ` rarity-${item.rarity}` : '') + (isSel ? ' selected' : '');
-      if (item) {
+      if (item && inGame) {
         const sellVal = Math.round(item.sellGold * game.getGreedMult());
         const ilv = RS.loot.getItemLevel(item);
         cell.title = `[${item.rarityLabel} iLv ${ilv}] ${item.name} (우클릭 또는 G버튼: 즉시 판매 +${sellVal}G)`;
@@ -855,14 +871,14 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     let selItem = null;
     if (selectedInvRef) {
       if (selectedInvRef.source === 'equip') {
-        selItem = p.equipment[selectedInvRef.slot] || null;
+        selItem = eq[selectedInvRef.slot] || null;
       } else {
-        selItem = p.inventory.find((it) => it.uid === selectedInvRef.uid) || null;
+        selItem = bag.find((it) => it.uid === selectedInvRef.uid) || null;
       }
     }
 
     if (!selItem) {
-      detail.innerHTML = `<div class="detail-empty">아이템을 클릭하면 상세 옵션 확인, 장착 또는 판매를 할 수 있습니다. (더블클릭 시 즉시 장착)</div>`;
+      detail.innerHTML = `<div class="detail-empty">${inGame ? '아이템을 클릭하면 상세 옵션 확인, 장착 또는 판매를 할 수 있습니다. (더블클릭 시 즉시 장착)' : '장착 중인 장비를 클릭하면 상세 옵션을 확인할 수 있습니다. (가방은 인게임에서 사용)'}</div>`;
       return;
     }
 
@@ -872,8 +888,8 @@ window.RetroSurvivor = window.RetroSurvivor || {};
 
     const selIlv = RS.loot.getItemLevel(selItem);
     let compareHtml = '';
-    if (selectedInvRef.source === 'bag') {
-      const eqItem = selItem.slot === 'ring' ? (p.equipment.ring1 || p.equipment.ring2) : p.equipment[selItem.slot];
+    if (inGame && selectedInvRef.source === 'bag') {
+      const eqItem = selItem.slot === 'ring' ? (eq.ring1 || eq.ring2) : eq[selItem.slot];
       if (eqItem) {
         const diff = selIlv - RS.loot.getItemLevel(eqItem);
         if (diff > 0) compareHtml = ` <span style="color:#47ff6b;font-size:12px;">(+${diff}▲)</span>`;
@@ -894,14 +910,16 @@ window.RetroSurvivor = window.RetroSurvivor || {};
           </div>
         </div>
         <div class="detail-actions">
-          ${selectedInvRef.source === 'bag'
-            ? (selItem.slot === 'ring'
-              ? `<button id="btn-item-equip-r1" class="pixel-btn primary-btn">반지 1 장착</button>
-                 <button id="btn-item-equip-r2" class="pixel-btn primary-btn">반지 2 장착</button>
-                 <button id="btn-item-sell" class="pixel-btn gold-btn">판매 (+${Math.round(selItem.sellGold * game.getGreedMult())}G)</button>`
-              : `<button id="btn-item-equip" class="pixel-btn primary-btn">장착하기</button>
-                 <button id="btn-item-sell" class="pixel-btn gold-btn">판매 (+${Math.round(selItem.sellGold * game.getGreedMult())}G)</button>`)
-            : `<button id="btn-item-unequip" class="pixel-btn">장착 해제</button>`}
+          ${inGame
+            ? (selectedInvRef.source === 'bag'
+              ? (selItem.slot === 'ring'
+                ? `<button id="btn-item-equip-r1" class="pixel-btn primary-btn">반지 1 장착</button>
+                   <button id="btn-item-equip-r2" class="pixel-btn primary-btn">반지 2 장착</button>
+                   <button id="btn-item-sell" class="pixel-btn gold-btn">판매 (+${Math.round(selItem.sellGold * game.getGreedMult())}G)</button>`
+                : `<button id="btn-item-equip" class="pixel-btn primary-btn">장착하기</button>
+                   <button id="btn-item-sell" class="pixel-btn gold-btn">판매 (+${Math.round(selItem.sellGold * game.getGreedMult())}G)</button>`)
+              : `<button id="btn-item-unequip" class="pixel-btn">장착 해제</button>`)
+            : ''}
         </div>
       </div>
     `;
@@ -1109,11 +1127,23 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     $('btn-speed-up').addEventListener('click', () => {
       if (game) game.changeSpeed(1);
     });
+    $('btn-title-gear').addEventListener('click', () => {
+      audio.playClick();
+      selectedInvRef = null;
+      $('modal-inventory').classList.remove('non-blocking');
+      renderInventoryModal(true);
+      $('modal-inventory').classList.remove('hidden');
+    });
     $('btn-inv-hud').addEventListener('click', () => {
       if (game) game.toggleInventory();
     });
     $('btn-close-inv').addEventListener('click', () => {
-      if (game) game.toggleInventory();
+      if (game && game.state !== 'title') {
+        game.toggleInventory();
+      } else {
+        audio.playClick();
+        $('modal-inventory').classList.add('hidden');
+      }
     });
 
     ['common', 'magic', 'rare'].forEach((rarity) => {

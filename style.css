@@ -1618,25 +1618,25 @@ body {
   }
 
   #speed-ctrl {
-    left: 8px;
+    left: 6px;
   }
 
   #btn-skills-hud {
-    right: 142px;
-    padding: 7px 8px;
-    font-size: 12px;
+    right: 150px;
+    padding: 7px 7px;
+    font-size: 11px;
   }
 
   #btn-stats-hud {
-    right: 74px;
-    padding: 7px 8px;
-    font-size: 12px;
+    right: 78px;
+    padding: 7px 7px;
+    font-size: 11px;
   }
 
   #btn-inv-hud {
-    right: 8px;
-    padding: 7px 9px;
-    font-size: 12px;
+    right: 6px;
+    padding: 7px 7px;
+    font-size: 11px;
   }
 
   /* Lift Player HP bar above the Mobile Bottom Dock */

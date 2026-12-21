@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>8-BIT QUEST SURVIVORS</title>
-  <link rel="stylesheet" href="style.css?v=mobile1" />
+  <link rel="stylesheet" href="style.css?v=invbtn1" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -36,7 +36,7 @@
         </div>
         <button id="btn-skills-hud" class="pixel-btn sm-btn skills-hud-btn" title="스킬 트리 (T)">🌳 T <span id="hud-skill-pts">0</span></button>
         <button id="btn-stats-hud" class="pixel-btn sm-btn stats-hud-btn" title="캐릭터 스탯 분배 (C)">📊 C <span id="hud-stat-pts">0</span></button>
-        <button id="btn-inv-hud" class="pixel-btn sm-btn inv-hud-btn" title="장비/인벤토리 (I)">🎒 <span id="hud-bag-count">0</span></button>
+        <button id="btn-inv-hud" class="pixel-btn sm-btn inv-hud-btn" title="장비/인벤토리 (I)">🎒 I <span id="hud-bag-count">0</span></button>
         <button id="btn-mute-hud" class="pixel-btn sm-btn" title="사운드 토글">🔊</button>
         <button id="btn-pause-hud" class="pixel-btn sm-btn" title="일시정지 (ESC)">⏸</button>
       </div>
@@ -92,6 +92,7 @@
       <div class="title-actions">
         <button id="btn-start" class="pixel-btn primary-btn lg-btn">▶ 모험 시작!</button>
         <button id="btn-shop" class="pixel-btn gold-btn">💰 영구 강화 상점</button>
+        <button id="btn-title-gear" class="pixel-btn inv-hud-btn">🎒 장착 장비</button>
         <button id="btn-codex" class="pixel-btn info-btn">📖 스킬 업그레이드 도감</button>
         <button id="btn-mute-title" class="pixel-btn">🔊 사운드 ON</button>
       </div>
@@ -318,10 +319,10 @@
   </div>
 
   <!-- Scripts loaded in order so index.html works directly via file:// without CORS issues -->
-  <script src="src/audio.js?v=mobile1"></script>
-  <script src="src/sprites.js?v=mobile1"></script>
-  <script src="src/data.js?v=mobile1"></script>
-  <script src="src/game.js?v=mobile1"></script>
-  <script src="src/ui.js?v=mobile1"></script>
+  <script src="src/audio.js?v=invbtn1"></script>
+  <script src="src/sprites.js?v=invbtn1"></script>
+  <script src="src/data.js?v=invbtn1"></script>
+  <script src="src/game.js?v=invbtn1"></script>
+  <script src="src/ui.js?v=invbtn1"></script>
 </body>
 </html>
