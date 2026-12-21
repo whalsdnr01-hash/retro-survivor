@@ -45,7 +45,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         name: 'STAGE 3: 얼어붙은 서리 성채',
         badge: 'HELL',
         tile: 'ice',
-        hpMult: 6.0,
+        hpMult: 4.0,
         dmgMult: 2.6,
         spdMult: 1.35,
         hordeMult: 1.8,
@@ -55,7 +55,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         legBonus: 0.2,
         allowMythic: true,
         clearExpReward: 3,
-        desc: '지옥 난이도(체력 6배·서리 장판·보스 러시)! ★신화 등급 장비 해금 · 골드 3.5배 · 클리어 경험치 +3',
+        desc: '지옥 난이도(체력 4배·서리 장판·보스 러시)! ★신화 등급 장비 해금 · 골드 3.5배 · 클리어 경험치 +3',
       },
     ],
 
