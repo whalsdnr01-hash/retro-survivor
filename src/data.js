@@ -318,7 +318,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     bestKills: 0,
     clears: 0,
     upgrades: { hp: 0, might: 0, speed: 0, exp: 0, cooldown: 0, lifesteal: 0, greed: 0 },
-    equipment: { weapon: null, armor: null, gloves: null, ring: null, amulet: null },
+    equipment: { weapon: null, armor: null, gloves: null, amulet: null, ring1: null, ring2: null },
     autoSell: { common: false, magic: false, rare: false },
     pauseOnLevelUp: true,
     pauseOnInventory: true,
@@ -333,9 +333,15 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         const raw = localStorage.getItem(SAVE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
+          const eq = Object.assign({}, defaultSave.equipment, parsed.equipment || {});
+          // Migrate legacy single 'ring' slot into 'ring1' without losing equipped ring
+          if (eq.ring && !eq.ring1) {
+            eq.ring1 = eq.ring;
+          }
+          delete eq.ring;
           this.data = Object.assign({}, defaultSave, parsed, {
             upgrades: Object.assign({}, defaultSave.upgrades, parsed.upgrades || {}),
-            equipment: Object.assign({}, defaultSave.equipment, parsed.equipment || {}),
+            equipment: eq,
             autoSell: Object.assign({}, defaultSave.autoSell, parsed.autoSell || {}),
           });
         } else {

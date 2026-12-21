@@ -195,7 +195,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         masteryLevel: 0,
         statPoints: 0,
         allocatedStats: { hp: 0, might: 0, atkSpeed: 0, speed: 0, crit: 0, cooldown: 0 },
-        equipment: JSON.parse(JSON.stringify(RS.save.data.equipment || { weapon: null, armor: null, gloves: null, ring: null, amulet: null })),
+        equipment: JSON.parse(JSON.stringify(RS.save.data.equipment || { weapon: null, armor: null, gloves: null, amulet: null, ring1: null, ring2: null })),
         inventory: [], // max 20 Diablo-style loot items
         regenTimer: 0,
       };
@@ -423,20 +423,34 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       }
     }
 
-    equipItem(uid) {
+    equipItem(uid, targetSlot = null) {
       const p = this.player;
       const idx = p.inventory.findIndex((it) => it.uid === uid);
-      if (idx === -1) return false;
+      if (idx === -1) return null;
       const item = p.inventory[idx];
-      const prev = p.equipment[item.slot];
+
+      let destSlot = item.slot;
+      if (item.slot === 'ring') {
+        if (targetSlot === 'ring1' || targetSlot === 'ring2') {
+          destSlot = targetSlot;
+        } else if (!p.equipment.ring1) {
+          destSlot = 'ring1';
+        } else if (!p.equipment.ring2) {
+          destSlot = 'ring2';
+        } else {
+          destSlot = 'ring1';
+        }
+      }
+
+      const prev = p.equipment[destSlot];
       p.inventory.splice(idx, 1);
       if (prev) p.inventory.splice(idx, 0, prev);
-      p.equipment[item.slot] = item;
+      p.equipment[destSlot] = item;
       RS.save.setEquipment(p.equipment);
       this.recalcMaxHp();
       RS.audio.playEquip();
       if (this.callbacks.onHudUpdate) this.callbacks.onHudUpdate(this);
-      return true;
+      return destSlot;
     }
 
     unequipSlot(slot) {

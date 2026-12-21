@@ -28,7 +28,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     $('meta-kills').textContent = save.data.bestKills;
     $('meta-clears').textContent = save.data.clears;
     const eqCount = Object.values(save.data.equipment || {}).filter(Boolean).length;
-    if ($('meta-equip')) $('meta-equip').textContent = `${eqCount}/5`;
+    if ($('meta-equip')) $('meta-equip').textContent = `${eqCount}/6`;
     $('shop-gold').textContent = save.data.gold;
   }
 
@@ -573,12 +573,18 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     $('inv-count').textContent = `${p.inventory.length}/20`;
     syncAutoSellCheckboxes();
 
-    // 1. Equipped 5 slots
+    // 1. Equipped 6 slots (Weapon, Armor, Gloves, Amulet, Ring 1, Ring 2)
     const eqWrap = $('equip-slots');
     eqWrap.innerHTML = '';
-    const slotOrder = ['weapon', 'armor', 'gloves', 'ring', 'amulet'];
-    slotOrder.forEach((slotKey) => {
-      const slotDef = RS.loot.SLOTS[slotKey];
+    const slotList = [
+      { key: 'weapon', label: '무기' },
+      { key: 'armor', label: '갑옷' },
+      { key: 'gloves', label: '장갑' },
+      { key: 'amulet', label: '부적' },
+      { key: 'ring1', label: '반지 1' },
+      { key: 'ring2', label: '반지 2' },
+    ];
+    slotList.forEach(({ key: slotKey, label }) => {
       const item = p.equipment[slotKey];
       const div = document.createElement('div');
       const isSel = selectedInvRef && selectedInvRef.source === 'equip' && selectedInvRef.slot === slotKey;
@@ -588,7 +594,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         div.innerHTML = `
           <img src="${sprites.getIconDataUrl(item.icon, 3)}" alt="" />
           <div>
-            <div class="equip-slot-label">${slotDef.label}</div>
+            <div class="equip-slot-label">${label}</div>
             <div class="equip-slot-name" style="color:${item.color}">${item.name}</div>
           </div>
         `;
@@ -596,7 +602,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         div.innerHTML = `
           <div style="width:34px;height:34px;border:1px dashed #4c4663;display:flex;align-items:center;justify-content:center;color:#5d6485;font-size:11px;">빈칸</div>
           <div>
-            <div class="equip-slot-label">${slotDef.label}</div>
+            <div class="equip-slot-label">${label}</div>
             <div class="equip-slot-name" style="color:#6c7394">미장착</div>
           </div>
         `;
@@ -652,8 +658,8 @@ window.RetroSurvivor = window.RetroSurvivor || {};
           renderInventoryModal();
         });
         cell.addEventListener('dblclick', () => {
-          game.equipItem(item.uid);
-          selectedInvRef = { source: 'equip', slot: item.slot };
+          const dest = game.equipItem(item.uid);
+          if (dest) selectedInvRef = { source: 'equip', slot: dest };
           renderInventoryModal();
         });
         cell.addEventListener('contextmenu', (e) => {
@@ -697,8 +703,12 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         </div>
         <div class="detail-actions">
           ${selectedInvRef.source === 'bag'
-            ? `<button id="btn-item-equip" class="pixel-btn primary-btn">장착하기</button>
-               <button id="btn-item-sell" class="pixel-btn gold-btn">판매 (+${selItem.sellGold}G)</button>`
+            ? (selItem.slot === 'ring'
+              ? `<button id="btn-item-equip-r1" class="pixel-btn primary-btn">반지 1 장착</button>
+                 <button id="btn-item-equip-r2" class="pixel-btn primary-btn">반지 2 장착</button>
+                 <button id="btn-item-sell" class="pixel-btn gold-btn">판매 (+${Math.round(selItem.sellGold * game.getGreedMult())}G)</button>`
+              : `<button id="btn-item-equip" class="pixel-btn primary-btn">장착하기</button>
+                 <button id="btn-item-sell" class="pixel-btn gold-btn">판매 (+${Math.round(selItem.sellGold * game.getGreedMult())}G)</button>`)
             : `<button id="btn-item-unequip" class="pixel-btn">장착 해제</button>`}
         </div>
       </div>
@@ -707,8 +717,24 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     const eqBtn = $('btn-item-equip');
     if (eqBtn) {
       eqBtn.addEventListener('click', () => {
-        game.equipItem(selItem.uid);
-        selectedInvRef = { source: 'equip', slot: selItem.slot };
+        const dest = game.equipItem(selItem.uid);
+        if (dest) selectedInvRef = { source: 'equip', slot: dest };
+        renderInventoryModal();
+      });
+    }
+    const r1Btn = $('btn-item-equip-r1');
+    if (r1Btn) {
+      r1Btn.addEventListener('click', () => {
+        const dest = game.equipItem(selItem.uid, 'ring1');
+        if (dest) selectedInvRef = { source: 'equip', slot: dest };
+        renderInventoryModal();
+      });
+    }
+    const r2Btn = $('btn-item-equip-r2');
+    if (r2Btn) {
+      r2Btn.addEventListener('click', () => {
+        const dest = game.equipItem(selItem.uid, 'ring2');
+        if (dest) selectedInvRef = { source: 'equip', slot: dest };
         renderInventoryModal();
       });
     }
@@ -723,7 +749,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     const uneqBtn = $('btn-item-unequip');
     if (uneqBtn) {
       uneqBtn.addEventListener('click', () => {
-        if (game.unequipSlot(selItem.slot)) {
+        if (game.unequipSlot(selectedInvRef.slot)) {
           selectedInvRef = { source: 'bag', uid: selItem.uid };
           renderInventoryModal();
         }
