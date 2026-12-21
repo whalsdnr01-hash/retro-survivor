@@ -1343,6 +1343,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       this.cache = {};
       this.dataUrls = {};
       this.groundTile = null;
+      this.dungeonTile = null;
       this.init();
     }
 
@@ -1357,6 +1358,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         };
       }
       this.groundTile = this.createGroundTile();
+      this.dungeonTile = this.createDungeonTile();
     }
 
     createGroundTile() {
@@ -1399,6 +1401,48 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       ctx.fillRect(92, 28, 4, 4);
       ctx.fillStyle = '#ff69b4';
       ctx.fillRect(52, 84, 4, 4);
+
+      return c;
+    }
+
+    createDungeonTile() {
+      // 128x128 dark volcanic stone & lava cracks tile for STAGE 2
+      const size = 128;
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext('2d');
+
+      // Dark obsidian base
+      ctx.fillStyle = '#241c2c';
+      ctx.fillRect(0, 0, size, size);
+
+      // Stone brick grid lines
+      ctx.fillStyle = '#191320';
+      for (let y = 0; y < size; y += 32) {
+        ctx.fillRect(0, y, size, 4);
+      }
+      for (let row = 0; row < 4; row++) {
+        const offset = (row % 2) * 32;
+        for (let x = offset; x < size; x += 64) {
+          ctx.fillRect(x, row * 32, 4, 32);
+        }
+      }
+
+      // Subtle lighter stone highlights
+      ctx.fillStyle = '#2f253a';
+      [[10, 10], [74, 10], [42, 42], [106, 42], [14, 74], [82, 106]].forEach(([x, y]) => {
+        ctx.fillRect(x, y, 16, 4);
+      });
+
+      // Glowing lava cracks / embers
+      ctx.fillStyle = '#b82a1e';
+      ctx.fillRect(20, 48, 12, 4);
+      ctx.fillRect(28, 52, 8, 4);
+      ctx.fillRect(88, 84, 16, 4);
+      ctx.fillStyle = '#ff7b26';
+      ctx.fillRect(24, 48, 4, 4);
+      ctx.fillRect(94, 84, 6, 4);
 
       return c;
     }

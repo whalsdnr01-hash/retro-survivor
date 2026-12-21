@@ -154,11 +154,13 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       });
     }
 
-    startRun(charId) {
+    startRun(charId, stageId = 1) {
       const charDef = DATA.CHARACTERS.find((c) => c.id === charId) || DATA.CHARACTERS[0];
+      const stageDef = DATA.STAGES.find((s) => s.id === stageId) || DATA.STAGES[0];
       const up = RS.save.data.upgrades;
 
       this.resetEntities();
+      this.stage = stageDef;
 
       const maxHp = charDef.maxHp + (up.hp || 0) * 20;
       this.player = {
@@ -203,8 +205,8 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       this.addWeapon(charDef.startWeapon);
 
       this.state = 'playing';
-      RS.audio.startBgm('field');
-      this.showBanner('16-BIT QUEST START! I키로 장비창을 열 수 있습니다!');
+      RS.audio.startBgm(stageDef.id >= 2 ? 'boss' : 'field');
+      this.showBanner(`${stageDef.name} (${stageDef.badge}) 시작!`);
 
       if (this.callbacks.onHudUpdate) this.callbacks.onHudUpdate(this);
 
@@ -538,7 +540,8 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     }
 
     getGreedMult() {
-      return this.player.greedMult + this.getEquipBonus('greed') / 100;
+      const stGold = this.stage ? this.stage.goldMult : 1.0;
+      return (this.player.greedMult + this.getEquipBonus('greed') / 100) * stGold;
     }
 
     getLifesteal() {
@@ -820,74 +823,88 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     updateSpawner(dt) {
       const t = this.elapsed;
 
-      // Special timed events & Elite Bosses (2x horde volume)
+      // Special timed events & Elite Bosses (scaled by Stage)
+      const st = this.stage || DATA.STAGES[0];
+      const isHard = st.id >= 2;
+
       if (t >= 120 && !this.triggeredEvents.ev2m) {
         this.triggeredEvents.ev2m = true;
-        this.showBanner('⚠ 슬라임 대군 포위망!');
-        this.spawnRing('slime', 48, 360);
+        this.showBanner(isHard ? '⚠ [심연] 스켈레톤 군단 포위망!' : '⚠ 슬라임 대군 포위망!');
+        this.spawnRing(isHard ? 'skeleton' : 'slime', isHard ? 56 : 48, 360);
       }
       if (t >= 150 && !this.triggeredEvents.boss1) {
         this.triggeredEvents.boss1 = true;
-        this.showBanner('👑 엘리트 보스 [킹 슬라임] 출현!');
+        this.showBanner(isHard ? '👑 [심연] 엘리트 보스 2체 동시 출현!' : '👑 엘리트 보스 [킹 슬라임] 출현!');
         this.spawnEnemy('kingslime', 1.0);
+        if (isHard) this.spawnEnemy('kingslime', 1.15);
       }
       if (t >= 240 && !this.triggeredEvents.ev4m) {
         this.triggeredEvents.ev4m = true;
-        this.showBanner('⚠ 고블린 돌격대 출현!');
-        this.spawnRing('goblin', 52, 390);
+        this.showBanner(isHard ? '⚠ [심연] 오크 광전사 돌격대!' : '⚠ 고블린 돌격대 출현!');
+        this.spawnRing(isHard ? 'orc' : 'goblin', isHard ? 58 : 52, 390);
       }
       if (t >= 300 && !this.triggeredEvents.boss2) {
         this.triggeredEvents.boss2 = true;
-        this.showBanner('👑 엘리트 보스 [강화 킹 슬라임] 출현!');
+        this.showBanner(isHard ? '👑 [심연] 강화 엘리트 보스 2체 출현!' : '👑 엘리트 보스 [강화 킹 슬라임] 출현!');
         this.spawnEnemy('kingslime', 1.7);
+        if (isHard) this.spawnEnemy('kingslime', 1.9);
       }
       if (t >= 360 && !this.triggeredEvents.ev6m) {
         this.triggeredEvents.ev6m = true;
-        this.showBanner('⚠ 동굴 박쥐 떼 습격!');
-        this.spawnRing('bat', 68, 400);
+        this.showBanner(isHard ? '⚠ [심연] 다크 나이트 탄막 군단!' : '⚠ 동굴 박쥐 떼 습격!');
+        this.spawnRing(isHard ? 'darkknight' : 'bat', isHard ? 44 : 68, 400);
       }
       if (t >= 450 && !this.triggeredEvents.boss3) {
         this.triggeredEvents.boss3 = true;
         this.showBanner('👑 엘리트 보스 [대왕 킹 슬라임] 출현!');
         this.spawnEnemy('kingslime', 2.5);
+        if (isHard) this.spawnEnemy('kingslime', 2.8);
       }
       if (t >= 480 && !this.triggeredEvents.ev8m) {
         this.triggeredEvents.ev8m = true;
-        this.showBanner('⚠ 오크 군단 총공세!');
-        this.spawnRing('orc', 44, 410);
+        this.showBanner(isHard ? '⚠ [심연] 암흑 기사단 총공세!' : '⚠ 오크 군단 총공세!');
+        this.spawnRing(isHard ? 'darkknight' : 'orc', isHard ? 56 : 44, 410);
       }
       if (t >= 540 && !this.triggeredEvents.boss4) {
         this.triggeredEvents.boss4 = true;
         this.showBanner('👑 마지막 엘리트 보스 출현!');
         this.spawnEnemy('kingslime', 3.2);
+        if (isHard) this.spawnEnemy('kingslime', 3.5);
       }
       if (t >= DATA.TARGET_TIME && !this.triggeredEvents.finalBoss) {
         this.triggeredEvents.finalBoss = true;
-        this.showBanner('🔥 최종 보스 [마왕 레드 드래곤] 강림! 처치하라!');
+        this.showBanner(isHard ? '🔥 최종 보스 [심연의 홍련 드래곤] 강림!' : '🔥 최종 보스 [마왕 레드 드래곤] 강림! 처치하라!');
         RS.audio.startBgm('boss');
         this.triggerShake(0.6, 10);
-        this.finalBoss = this.spawnEnemy('dragon', 1.0);
+        this.finalBoss = this.spawnEnemy('dragon', isHard ? 1.15 : 1.0);
       }
 
-      // Regular enemy waves (2x horde volume, scales smoothly over 10 minutes)
+      // Regular enemy waves (scaled by Stage hordeMult)
       const minute = t / 60;
-      const maxEnemies = Math.min(420, 70 + Math.floor(minute * 44));
-      const spawnInterval = Math.max(0.10, 0.72 - minute * 0.065);
+      const maxEnemies = Math.min(520, Math.round((70 + Math.floor(minute * 44)) * st.hordeMult));
+      const spawnInterval = Math.max(0.08, (0.72 - minute * 0.065) / st.hordeMult);
 
       this.spawnTimer += dt;
       if (this.spawnTimer >= spawnInterval && this.enemies.length < maxEnemies) {
         this.spawnTimer = 0;
-        const count = minute > 6 ? 6 : minute > 3 ? 4 : 2;
-        const hpScale = 1 + minute * 0.22;
+        const baseCount = minute > 6 ? 6 : minute > 3 ? 4 : 2;
+        const count = Math.round(baseCount * st.hordeMult);
+        const hpScale = 1 + minute * (isHard ? 0.34 : 0.22);
         for (let i = 0; i < count; i++) {
-          const type = this.pickWaveEnemyType(minute);
+          const type = this.pickWaveEnemyType(minute, isHard);
           this.spawnEnemy(type, hpScale);
         }
       }
     }
 
-    pickWaveEnemyType(minute) {
+    pickWaveEnemyType(minute, isHard = false) {
       const r = Math.random();
+      if (isHard) {
+        if (minute < 1.5) return r < 0.4 ? 'goblin' : r < 0.75 ? 'bat' : 'skeleton';
+        if (minute < 3.5) return r < 0.25 ? 'bat' : r < 0.65 ? 'skeleton' : 'orc';
+        if (minute < 6.0) return r < 0.3 ? 'skeleton' : r < 0.72 ? 'orc' : 'darkknight';
+        return r < 0.42 ? 'orc' : 'darkknight';
+      }
       if (minute < 1.2) return r < 0.8 ? 'slime' : 'blueslime';
       if (minute < 2.5) return r < 0.45 ? 'slime' : r < 0.8 ? 'blueslime' : 'goblin';
       if (minute < 4.2) return r < 0.25 ? 'blueslime' : r < 0.6 ? 'goblin' : r < 0.85 ? 'bat' : 'skeleton';
@@ -898,12 +915,13 @@ window.RetroSurvivor = window.RetroSurvivor || {};
 
     spawnEnemy(type, hpScale = 1.0, customX = null, customY = null) {
       const def = DATA.ENEMIES[type];
+      const st = this.stage || DATA.STAGES[0];
       const angle = Math.random() * Math.PI * 2;
       const dist = Math.max(this.viewW, this.viewH) * 0.56 + 60;
       const x = customX !== null ? customX : this.player.x + Math.cos(angle) * dist;
       const y = customY !== null ? customY : this.player.y + Math.sin(angle) * dist;
 
-      const hp = Math.round(def.hp * hpScale);
+      const hp = Math.round(def.hp * hpScale * st.hpMult);
       const enemy = {
         type,
         name: def.name,
@@ -912,9 +930,9 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         y,
         hp,
         maxHp: hp,
-        speed: def.speed,
-        damage: def.damage,
-        exp: def.exp,
+        speed: def.speed * st.spdMult,
+        damage: Math.round(def.damage * st.dmgMult),
+        exp: Math.round(def.exp * st.expMult),
         radius: def.radius,
         scale: def.scale,
         isBoss: !!def.isBoss,
@@ -930,7 +948,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         burnTimer: 0,
         burnDps: 0,
         burnTick: 0,
-        attackTimer: 2.5,
+        attackTimer: 1.8 + Math.random() * 1.5,
       };
       this.enemies.push(enemy);
       return enemy;
@@ -1312,8 +1330,9 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         if (Math.random() < 0.08) {
           this.pickups.push({ kind: 'coin', x: e.x + 8, y: e.y, value: 3, radius: 14, bob: 0 });
         }
-        // Diablo-style gear drop (guaranteed early sample on 4th kill, then 4.5% chance)
-        if ((!this.firstLootDropped && this.kills >= 4) || Math.random() < 0.045) {
+        // Diablo-style gear drop (scaled by Stage lootMult)
+        const lootChance = 0.045 * (this.stage ? this.stage.lootMult : 1.0);
+        if ((!this.firstLootDropped && this.kills >= 4) || Math.random() < lootChance) {
           const minRar = !this.firstLootDropped ? 'magic' : null;
           this.firstLootDropped = true;
           this.spawnLootDrop(e.x, e.y - 6, minRar);
@@ -1323,7 +1342,8 @@ window.RetroSurvivor = window.RetroSurvivor || {};
 
     spawnLootDrop(x, y, forcedMinRarity = null) {
       if (this.lootDrops.length > 24) this.lootDrops.shift();
-      const item = RS.loot.generate(this.elapsed / 60, forcedMinRarity);
+      const legBonus = this.stage ? this.stage.legBonus : 0;
+      const item = RS.loot.generate(this.elapsed / 60, forcedMinRarity, legBonus);
       this.lootDrops.push({ x, y, item, bob: Math.random() * 6, radius: 20 });
       RS.audio.playLootDrop(item.rarity);
       if (item.rarity === 'legendary') {
@@ -1518,23 +1538,60 @@ window.RetroSurvivor = window.RetroSurvivor || {};
           }
         }
 
+        // STAGE 2 Hard Mode: Dark Knights & Elite Bosses fire ranged projectiles!
+        if (this.stage && this.stage.id >= 2 && (e.type === 'darkknight' || e.isElite) && dist < 440) {
+          e.attackTimer -= dt;
+          if (e.attackTimer <= 0) {
+            e.attackTimer = e.isElite ? 2.2 : 3.2;
+            const baseAng = Math.atan2(dy, dx);
+            const spreadCount = e.isElite ? 5 : 1;
+            for (let b = 0; b < spreadCount; b++) {
+              const ang = baseAng + (b - (spreadCount - 1) / 2) * 0.32;
+              this.enemyBullets.push({
+                x: e.x, y: e.y,
+                vx: Math.cos(ang) * (e.isElite ? 240 : 210),
+                vy: Math.sin(ang) * (e.isElite ? 240 : 210),
+                radius: 8,
+                damage: Math.round(18 * this.stage.dmgMult),
+                life: 3.0,
+              });
+            }
+          }
+        }
+
         // Final Boss Dragon Firebreath Attack!
         if (e.isFinalBoss) {
           e.attackTimer -= dt;
           if (e.attackTimer <= 0) {
-            e.attackTimer = 2.6;
+            const isHard = this.stage && this.stage.id >= 2;
+            e.attackTimer = isHard ? 1.9 : 2.6;
             const baseAng = Math.atan2(dy, dx);
             RS.audio.playFireball();
-            for (let b = -3; b <= 3; b++) {
-              const ang = baseAng + b * 0.28;
-              this.enemyBullets.push({
-                x: e.x, y: e.y,
-                vx: Math.cos(ang) * 210,
-                vy: Math.sin(ang) * 210,
-                radius: 10,
-                damage: 22,
-                life: 3.5,
-              });
+            if (isHard) {
+              // 12-way radial hellfire ring!
+              for (let b = 0; b < 12; b++) {
+                const ang = baseAng + (b / 12) * Math.PI * 2;
+                this.enemyBullets.push({
+                  x: e.x, y: e.y,
+                  vx: Math.cos(ang) * 245,
+                  vy: Math.sin(ang) * 245,
+                  radius: 10,
+                  damage: 34,
+                  life: 3.8,
+                });
+              }
+            } else {
+              for (let b = -3; b <= 3; b++) {
+                const ang = baseAng + b * 0.28;
+                this.enemyBullets.push({
+                  x: e.x, y: e.y,
+                  vx: Math.cos(ang) * 210,
+                  vy: Math.sin(ang) * 210,
+                  radius: 10,
+                  damage: 22,
+                  life: 3.5,
+                });
+              }
             }
           }
         }
@@ -1885,8 +1942,8 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       const camX = p.x - this.viewW / 2 + sx;
       const camY = p.y - this.viewH / 2 + sy;
 
-      // 1. Tiled 8-bit Meadow Background
-      const tile = RS.sprites.groundTile;
+      // 1. Tiled 8-bit Background (Meadow for Stage 1 / Volcanic Dungeon for Stage 2)
+      const tile = (this.stage && this.stage.tile === 'dungeon') ? RS.sprites.dungeonTile : RS.sprites.groundTile;
       const tw = tile.width;
       const th = tile.height;
       const startX = -((Math.floor(camX) % tw + tw) % tw);

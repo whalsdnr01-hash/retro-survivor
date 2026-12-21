@@ -347,6 +347,77 @@ body {
   line-height: 1.4;
 }
 
+/* Stage Select Cards */
+.stage-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+@media (max-width: 640px) {
+  .stage-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.stage-card {
+  background: #15182b;
+  border: 3px solid #4c5478;
+  padding: 12px 14px;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.08s, border-color 0.1s;
+}
+
+.stage-card:hover {
+  transform: translateY(-2px);
+  border-color: #9ec5ff;
+}
+
+.stage-card.selected {
+  border-color: #ffd93b;
+  background: #23284a;
+  box-shadow: 0 0 12px rgba(255, 217, 59, 0.35);
+}
+
+.stage-card.hard.selected {
+  border-color: #ff4d4d;
+  background: #361922;
+  box-shadow: 0 0 14px rgba(255, 77, 77, 0.45);
+}
+
+.stage-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 5px;
+}
+
+.stage-name {
+  font-size: 15px;
+  font-weight: 900;
+  color: #fff;
+}
+
+.stage-badge {
+  font-size: 11px;
+  font-weight: 900;
+  padding: 2px 7px;
+  background: #2f8f46;
+  color: #fff;
+}
+
+.stage-badge.hard {
+  background: #c92632;
+}
+
+.stage-desc {
+  font-size: 12px;
+  color: #c7cce0;
+  line-height: 1.4;
+}
+
 /* Buttons */
 .title-actions {
   display: flex;

@@ -5,6 +5,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
   const { DATA, sprites, audio, save } = RS;
 
   let selectedCharId = 'archer';
+  let selectedStageId = 1;
   let currentLevelChoices = [];
   let selectedInvRef = null; // { source: 'bag' | 'equip', uid?: number, slot?: string }
   let lastRenderedStatPts = -1;
@@ -60,6 +61,30 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     });
   }
 
+  function renderStageSelect() {
+    const grid = $('stage-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    DATA.STAGES.forEach((st) => {
+      const card = document.createElement('div');
+      const isHard = st.id >= 2;
+      card.className = 'stage-card' + (isHard ? ' hard' : '') + (st.id === selectedStageId ? ' selected' : '');
+      card.innerHTML = `
+        <div class="stage-top">
+          <span class="stage-name">${st.name}</span>
+          <span class="stage-badge ${isHard ? 'hard' : ''}">${st.badge}</span>
+        </div>
+        <div class="stage-desc">${st.desc}</div>
+      `;
+      card.addEventListener('click', () => {
+        audio.playClick();
+        selectedStageId = st.id;
+        renderStageSelect();
+      });
+      grid.appendChild(card);
+    });
+  }
+
   function renderShop() {
     updateMetaStats();
     const grid = $('shop-grid');
@@ -94,6 +119,30 @@ window.RetroSurvivor = window.RetroSurvivor || {};
           audio.playCoin();
           renderShop();
         }
+      });
+      grid.appendChild(card);
+    });
+  }
+
+  function renderStageSelect() {
+    const grid = $('stage-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    DATA.STAGES.forEach((st) => {
+      const card = document.createElement('div');
+      const isHard = st.id >= 2;
+      card.className = 'stage-card' + (isHard ? ' hard' : '') + (st.id === selectedStageId ? ' selected' : '');
+      card.innerHTML = `
+        <div class="stage-top">
+          <span class="stage-name">${st.name}</span>
+          <span class="stage-badge ${isHard ? 'hard' : ''}">${st.badge}</span>
+        </div>
+        <div class="stage-desc">${st.desc}</div>
+      `;
+      card.addEventListener('click', () => {
+        audio.playClick();
+        selectedStageId = st.id;
+        renderStageSelect();
       });
       grid.appendChild(card);
     });
@@ -484,8 +533,10 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     $('modal-result').classList.add('hidden');
     $('modal-pause').classList.add('hidden');
     $('hud').classList.remove('hidden');
+    const stDef = DATA.STAGES.find((s) => s.id === selectedStageId) || DATA.STAGES[0];
+    if ($('hud-stage-label')) $('hud-stage-label').textContent = `${stDef.name} (${stDef.badge}) · 10:00`;
     updateSpeedButton(game.gameSpeed);
-    game.startRun(selectedCharId);
+    game.startRun(selectedCharId, selectedStageId);
   }
 
   function showLootToast(item) {
@@ -743,6 +794,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     });
 
     renderCharacterSelect();
+    renderStageSelect();
     renderCodex();
     updateMetaStats();
     updateMuteButtons();

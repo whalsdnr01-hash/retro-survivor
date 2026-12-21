@@ -5,6 +5,39 @@ window.RetroSurvivor = window.RetroSurvivor || {};
   const DATA = {
     TARGET_TIME: 600, // 10 minutes (600 seconds)
 
+    STAGES: [
+      {
+        id: 1,
+        name: 'STAGE 1: 초원의 서막',
+        badge: 'NORMAL',
+        tile: 'ground',
+        hpMult: 1.0,
+        dmgMult: 1.0,
+        spdMult: 1.0,
+        hordeMult: 1.0,
+        goldMult: 1.0,
+        expMult: 1.0,
+        lootMult: 1.0,
+        legBonus: 0,
+        desc: '평화로운 초원 지대. 입문 및 기초 장비 파밍에 적합합니다.',
+      },
+      {
+        id: 2,
+        name: 'STAGE 2: 화염의 심연',
+        badge: 'HARD',
+        tile: 'dungeon',
+        hpMult: 2.8,
+        dmgMult: 1.8,
+        spdMult: 1.2,
+        hordeMult: 1.5,
+        goldMult: 2.0,
+        expMult: 1.5,
+        lootMult: 2.0,
+        legBonus: 0.1,
+        desc: '적 체력 2.8배 · 공격 1.8배 · 탄막 공격 추가! 대신 골드 2배 · 드랍 2배 · 전설 확률 대폭 상승!',
+      },
+    ],
+
     CHARACTERS: [
       {
         id: 'hero',
@@ -446,10 +479,10 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     RARITIES,
     SLOTS,
     AFFIX_DEFS,
-    generate(minute = 0, forcedMinRarity = null) {
+    generate(minute = 0, forcedMinRarity = null, legBonus = 0) {
       // Roll rarity
       const r = Math.random();
-      const legChance = Math.min(0.18, 0.04 + minute * 0.014);
+      const legChance = Math.min(0.32, 0.04 + minute * 0.014 + legBonus);
       const rareChance = Math.min(0.32, 0.14 + minute * 0.02);
       const magicChance = 0.42;
 
