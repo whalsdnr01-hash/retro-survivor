@@ -327,6 +327,8 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       { id: 'exp', name: '성장의 지혜', icon: 'gem_green', maxLevel: 5, baseCost: 40, costStep: 45, desc: '경험치 획득량 +15% / 레벨' },
       { id: 'cooldown', name: '고대의 지혜', icon: 'icon_tome', maxLevel: 5, baseCost: 60, costStep: 65, desc: '스킬 쿨타임 -5% / 레벨' },
       { id: 'lifesteal', name: '흡혈의 축복', icon: 'icon_pendant', maxLevel: 5, baseCost: 55, costStep: 60, desc: '적에게 준 피해의 1.5% HP 흡수 / 레벨' },
+      { id: 'crit', name: '예리한 눈', icon: 'icon_clover', maxLevel: 5, baseCost: 50, costStep: 55, desc: '기본 치명타 확률 +4% / 레벨' },
+      { id: 'critDmg', name: '치명적 일격', icon: 'icon_pierce', maxLevel: 5, baseCost: 55, costStep: 60, desc: '치명타 피해량 +15% / 레벨' },
       { id: 'greed', name: '황금의 손', icon: 'coin', maxLevel: 5, baseCost: 45, costStep: 50, desc: '골드 획득량 +20% / 레벨' },
     ],
   };
@@ -345,7 +347,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       mastery: 0,
       stats: { hp: 0, might: 0, atkSpeed: 0, speed: 0, crit: 0, cooldown: 0 },
     },
-    upgrades: { hp: 0, might: 0, speed: 0, exp: 0, cooldown: 0, lifesteal: 0, greed: 0 },
+    upgrades: { hp: 0, might: 0, speed: 0, exp: 0, cooldown: 0, lifesteal: 0, crit: 0, critDmg: 0, greed: 0 },
     equipment: { weapon: null, armor: null, gloves: null, amulet: null, ring1: null, ring2: null },
     autoSell: { common: false, magic: false, rare: false },
     pauseOnLevelUp: true,
@@ -535,7 +537,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       bases: ['철제 장검', '룬 블레이드', '마법 지팡이', '엘프의 활', '전투 도끼'],
       legendaryNames: ['용살자의 대검', '별빛의 파멸검', '태양왕의 홀', '폭풍의 영혼궁'],
       mythicNames: ['절대영도의 신궁', '성좌를 꿰뚫는 활', '창세신화의 천궁'],
-      primaryPool: ['might', 'crit', 'cooldown', 'lifesteal'],
+      primaryPool: ['might', 'crit', 'critDmg', 'cooldown', 'lifesteal'],
     },
     armor: {
       id: 'armor',
@@ -553,7 +555,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       bases: ['가죽 장갑', '사냥꾼의 토시', '명사수의 장갑', '미스릴 건틀릿'],
       legendaryNames: ['신속의 엘프 장갑', '폭풍사수의 건틀릿', '천수관음의 토시'],
       mythicNames: ['천신 신속의 건틀릿', '광속의 성좌 장갑', '서리폭풍의 명사수 토시'],
-      primaryPool: ['atkSpeed', 'atkSpeed', 'atkSpeed', 'crit'],
+      primaryPool: ['atkSpeed', 'atkSpeed', 'atkSpeed', 'crit', 'critDmg'],
     },
     ring: {
       id: 'ring',
@@ -562,7 +564,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       bases: ['구리 반지', '사파이어 링', '루비 인장반지', '고대의 가락지'],
       legendaryNames: ['요르단의 반지', '무한 마력의 고리', '황금 군주의 인장'],
       mythicNames: ['창세의 절대반지', '영겁의 성좌 고리', '서리여왕의 얼음반지'],
-      primaryPool: ['crit', 'might', 'speed', 'lifesteal', 'greed'],
+      primaryPool: ['crit', 'critDmg', 'might', 'speed', 'lifesteal', 'greed'],
     },
     amulet: {
       id: 'amulet',
@@ -571,7 +573,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       bases: ['수호 목걸이', '별의 펜던트', '현자의 부적', '마력 수정 목걸이'],
       legendaryNames: ['마라의 만화경', '대천사의 축복', '드래곤의 심장'],
       mythicNames: ['영원의 별빛 성유물', '절대신화의 심장', '서리용제의 결정'],
-      primaryPool: ['cooldown', 'maxHp', 'regen', 'lifesteal'],
+      primaryPool: ['cooldown', 'critDmg', 'maxHp', 'regen', 'lifesteal'],
     },
   };
 
@@ -585,6 +587,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     armor: { label: '방어력', min: 1, max: 3, suffix: '', isPct: false },
     speed: { label: '이동속도', min: 4, max: 9, suffix: '%', isPct: true },
     crit: { label: '치명타율', min: 3, max: 7, suffix: '%', isPct: true },
+    critDmg: { label: '치명타 피해', min: 12, max: 24, suffix: '%', isPct: true },
     cooldown: { label: '쿨타임 감소', min: 3, max: 7, suffix: '%', isPct: true },
     regen: { label: '초당 HP 재생', min: 1, max: 2, suffix: '', isPct: false },
     greed: { label: '골드 획득', min: 10, max: 22, suffix: '%', isPct: true },

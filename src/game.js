@@ -187,7 +187,8 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         baseMagnet: 72,
         expMult: 1 + (up.exp || 0) * 0.15,
         baseLifesteal: (up.lifesteal || 0) * 1.5,
-        baseCrit: charDef.crit,
+        baseCrit: charDef.crit + (up.crit || 0) * 0.04,
+        baseCritDmg: 1.8 + (up.critDmg || 0) * 0.15,
         greedMult: 1 + (up.greed || 0) * 0.2,
         level: startLv,
         exp: 0,
@@ -633,7 +634,12 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     getCritChance() {
       const st = (this.player.allocatedStats.crit || 0) * 0.02;
       const eq = this.getEquipBonus('crit') / 100;
-      return Math.min(0.95, this.player.baseCrit + st + eq);
+      return Math.min(1.0, this.player.baseCrit + st + eq);
+    }
+
+    getCritDamageMult() {
+      const eq = this.getEquipBonus('critDmg') / 100;
+      return (this.player.baseCritDmg || 1.8) + eq;
     }
 
     getAreaMult() {
@@ -1379,7 +1385,8 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     damageEnemy(e, rawDamage, knockback = 70, srcX = null, srcY = null) {
       if (e.hp <= 0) return;
       const isCrit = Math.random() < this.getCritChance();
-      const dmg = Math.max(1, Math.round(rawDamage * (isCrit ? 1.8 : 1) * (0.92 + Math.random() * 0.16)));
+      const critMult = isCrit ? this.getCritDamageMult() : 1;
+      const dmg = Math.max(1, Math.round(rawDamage * critMult * (0.92 + Math.random() * 0.16)));
 
       e.hp -= dmg;
       e.flashTimer = 0.1;

@@ -534,6 +534,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       <div>공격력: <strong>${Math.round(game.getMight() * 100)}%</strong></div>
       <div>공격속도: <strong>${Math.round(game.getAttackSpeedMult() * 100)}%</strong></div>
       <div>치명타: <strong>${Math.round(game.getCritChance() * 100)}%</strong></div>
+      <div>치명피해: <strong>${Math.round(game.getCritDamageMult() * 100)}%</strong></div>
       <div>이동속도: <strong>${Math.round(game.getSpeed())}</strong></div>
       <div>쿨타임: <strong>${Math.round(game.getCooldownMult() * 100)}%</strong></div>
       <div>생명력흡수: <strong>${game.getLifesteal().toFixed(1)}%</strong></div>
@@ -802,6 +803,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         <div>공격력: <strong>${Math.round(game.getMight() * 100)}%</strong></div>
         <div>공격속도: <strong>${Math.round(game.getAttackSpeedMult() * 100)}%</strong></div>
         <div>치명타: <strong>${Math.round(game.getCritChance() * 100)}%</strong></div>
+        <div>치명피해: <strong>${Math.round(game.getCritDamageMult() * 100)}%</strong></div>
         <div>이동속도: <strong>${Math.round(game.getSpeed())}</strong></div>
         <div>쿨타임: <strong>${Math.round(game.getCooldownMult() * 100)}%</strong></div>
         <div>생명력흡수: <strong>${game.getLifesteal().toFixed(1)}%</strong></div>
@@ -816,6 +818,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         <div>장비 공%: <strong>+${sumStat('might')}%</strong></div>
         <div>장비 공속: <strong>+${sumStat('atkSpeed')}%</strong></div>
         <div>장비 치명: <strong>+${sumStat('crit')}%</strong></div>
+        <div>장비 치피: <strong>+${sumStat('critDmg')}%</strong></div>
         <div>장비 이속: <strong>+${sumStat('speed')}%</strong></div>
         <div>장비 쿨감: <strong>-${sumStat('cooldown')}%</strong></div>
         <div>장비 피흡: <strong>+${sumStat('lifesteal')}%</strong></div>
