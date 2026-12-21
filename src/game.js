@@ -1327,15 +1327,19 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       }
 
       if (e.isElite) {
-        // Grant EXP immediately + Drop Treasure Chest + Magnet (absorbs all loot/gold) + 2 Rare/Legendary gear!
+        // Grant EXP immediately + Drop Treasure Chest + 2 Rare/Legendary gear + Auto-trigger Magnet!
         this.gainExp(e.exp);
         RS.audio.playGem();
         this.pickups.push({ kind: 'chest', x: e.x, y: e.y, radius: 20, bob: 0 });
-        this.pickups.push({ kind: 'magnet', x: e.x, y: e.y - 32, radius: 18, bob: 0 });
         this.spawnLootDrop(e.x - 32, e.y + 12, 'rare');
         this.spawnLootDrop(e.x + 32, e.y + 12, Math.random() < 0.45 ? 'legendary' : 'rare');
+        // Auto-activate global magnet immediately on boss kill!
+        RS.audio.playMagnet();
+        this.gems.forEach((g) => (g.magnetized = true));
+        this.pickups.forEach((item) => { if (item.kind === 'coin') item.magnetized = true; });
+        this.lootDrops.forEach((d) => (d.magnetized = true));
         this.triggerShake(0.3, 7);
-        this.showBanner('✨ 보스 처치! 보물상자 · 자석 · 희귀 장비 드랍!');
+        this.showBanner('✨ 보스 처치! 보물상자 드랍 & 전체 전리품 자동 흡수!');
       } else {
         // Grant EXP immediately on kill (no need to run around picking up gems!)
         this.gainExp(e.exp);
