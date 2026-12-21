@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>8-BIT QUEST SURVIVORS</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- IN-GAME HUD -->
+  <div id="hud" class="hidden">
+    <div class="exp-bar-wrap">
+      <div id="exp-bar-fill" class="exp-bar-fill"></div>
+      <span id="hud-level" class="exp-level-label">LV. 1</span>
+    </div>
+
+    <div class="hud-top-row">
+      <div class="hud-inventory">
+        <div id="hud-weapons" class="slot-row"></div>
+      </div>
+
+      <div class="hud-center">
+        <div id="hud-timer" class="pixel-badge timer-badge">00:00</div>
+        <div class="hud-goal">목표 10:00</div>
+      </div>
+
+      <div class="hud-right">
+        <div class="pixel-badge stat-badge">💀 <span id="hud-kills">0</span></div>
+        <div class="pixel-badge stat-badge gold-text">💰 <span id="hud-gold">0</span></div>
+        <div id="speed-ctrl" class="speed-ctrl" title="배속 조절 (키보드 < / >)">
+          <button id="btn-speed-down" class="pixel-btn speed-step-btn" title="배속 줄이기 (<)">&lt;</button>
+          <span id="hud-speed-val" class="speed-val">1x</span>
+          <button id="btn-speed-up" class="pixel-btn speed-step-btn" title="배속 높이기 (>)">&gt;</button>
+        </div>
+        <button id="btn-skills-hud" class="pixel-btn sm-btn skills-hud-btn" title="스킬 트리 (T)">🌳 T <span id="hud-skill-pts">0</span></button>
+        <button id="btn-stats-hud" class="pixel-btn sm-btn stats-hud-btn" title="캐릭터 스탯 분배 (C)">📊 C <span id="hud-stat-pts">0</span></button>
+        <button id="btn-inv-hud" class="pixel-btn sm-btn inv-hud-btn" title="장비/인벤토리 (I)">🎒 <span id="hud-bag-count">0</span></button>
+        <button id="btn-mute-hud" class="pixel-btn sm-btn" title="사운드 토글">🔊</button>
+        <button id="btn-pause-hud" class="pixel-btn sm-btn" title="일시정지 (ESC)">⏸</button>
+      </div>
+    </div>
+
+    <!-- FINAL BOSS HP BAR -->
+    <div id="boss-hp-wrap" class="boss-hp-wrap hidden">
+      <div class="boss-name">🔥 마왕 레드 드래곤 🔥</div>
+      <div class="boss-bar-bg">
+        <div id="boss-hp-fill" class="boss-bar-fill"></div>
+      </div>
+    </div>
+
+    <!-- LOOT PICKUP TOAST -->
+    <div id="loot-toast" class="loot-toast hidden"></div>
+
+    <!-- PLAYER HP BAR HUD (Bottom Center) -->
+    <div id="player-hp-hud" class="player-hp-hud">
+      <div class="hp-hud-header">
+        <span class="hp-heart">❤️ HP</span>
+        <span id="hud-hp-text" class="hp-hud-text">130 / 130</span>
+        <span id="hud-armor-text" class="hp-armor-text">🛡 방어 0</span>
+      </div>
+      <div class="hp-bar-outer">
+        <div id="hud-hp-fill" class="hp-bar-inner"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TITLE & CHARACTER SELECT SCREEN -->
+  <div id="screen-title" class="overlay-screen">
+    <div class="pixel-panel title-panel">
+      <div class="title-header">
+        <div class="subtitle-tag">16-BIT SOUND · 2D PIXEL · DIABLO LOOT</div>
+        <h1 class="game-title">8-BIT QUEST<br />SURVIVORS</h1>
+      </div>
+
+      <div class="meta-bar">
+        <div class="meta-item gold-text">💰 보유 골드: <strong id="meta-gold">0</strong>G</div>
+        <div class="meta-item">⏱ 최고 생존: <strong id="meta-time">00:00</strong></div>
+        <div class="meta-item">💀 최다 처치: <strong id="meta-kills">0</strong></div>
+        <div class="meta-item">🏆 클리어: <strong id="meta-clears">0</strong>회</div>
+        <div class="meta-item" style="color:#ff9f43;">⚔ 장착 장비: <strong id="meta-equip">0/5</strong></div>
+      </div>
+
+      <h2 class="section-label">캐릭터 선택</h2>
+      <div id="char-grid" class="char-grid"></div>
+
+      <div class="title-actions">
+        <button id="btn-start" class="pixel-btn primary-btn lg-btn">▶ 모험 시작!</button>
+        <button id="btn-shop" class="pixel-btn gold-btn">💰 영구 강화 상점</button>
+        <button id="btn-codex" class="pixel-btn info-btn">📖 스킬 업그레이드 도감</button>
+        <button id="btn-mute-title" class="pixel-btn">🔊 사운드 ON</button>
+      </div>
+
+      <div class="controls-hint">
+        이동: <strong>WASD / 방향키</strong> · 스킬트리: <strong>T</strong> · 스탯창: <strong>C</strong> · 장비창: <strong>I</strong> · 배속: <strong>&lt; / &gt;</strong> · 일시정지: <strong>ESC / P</strong>
+      </div>
+    </div>
+  </div>
+
+  <!-- PERMANENT SHOP MODAL -->
+  <div id="modal-shop" class="overlay-screen hidden">
+    <div class="pixel-panel modal-panel wide-panel">
+      <div class="modal-header">
+        <h2>💰 영구 강화 상점</h2>
+        <div class="gold-text modal-gold">보유 골드: <strong id="shop-gold">0</strong>G</div>
+      </div>
+      <div id="shop-grid" class="shop-grid"></div>
+      <div class="modal-footer">
+        <button id="btn-close-shop" class="pixel-btn">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EVOLUTION CODEX MODAL -->
+  <div id="modal-codex" class="overlay-screen hidden">
+    <div class="pixel-panel modal-panel wide-panel">
+      <div class="modal-header">
+        <h2>📖 스킬 업그레이드 도감</h2>
+        <span class="codex-tip">스킬 LV.8(만렙) 달성 시 자동으로 상위 스킬로 업그레이드!</span>
+      </div>
+      <div id="codex-list" class="codex-list"></div>
+      <div class="modal-footer">
+        <button id="btn-close-codex" class="pixel-btn">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LEVEL UP MODAL -->
+  <div id="modal-levelup" class="overlay-screen hidden">
+    <div class="pixel-panel modal-panel levelup-panel">
+      <div class="levelup-header-row">
+        <div class="levelup-title">✨ LEVEL UP! <span id="levelup-num">LV.2</span> ✨</div>
+        <button id="btn-lvpause-toggle-modal" class="pixel-btn sm-btn" title="레벨업 시 멈춤 여부 전환">⏸ 멈춤 ON</button>
+      </div>
+      <p class="modal-sub">강화할 스킬을 선택하세요 (키보드 1 / 2 / 3) · 레벨업 보너스: 스탯 포인트 +3 (C키로 분배)</p>
+      <div id="levelup-choices" class="choice-list"></div>
+    </div>
+  </div>
+
+  <!-- BOSS CHEST FANFARE MODAL -->
+  <div id="modal-chest" class="overlay-screen hidden">
+    <div class="pixel-panel modal-panel chest-panel">
+      <div class="chest-title">👑 보스 보물상자 발견! 👑</div>
+      <div id="chest-rewards" class="chest-rewards"></div>
+      <div class="modal-footer">
+        <button id="btn-chest-ok" class="pixel-btn primary-btn">확인하고 계속하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- T-KEY DIABLO-STYLE SKILL TREE MODAL -->
+  <div id="modal-skills" class="overlay-screen hidden">
+    <div class="pixel-panel modal-panel skills-panel">
+      <div class="modal-header">
+        <h2>🌳 궁수 스킬 트리 <span class="inv-key-hint">[T / ESC 닫기]</span></h2>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <button id="btn-skillpause-toggle" class="pixel-btn sm-btn" title="스킬 트리 열 때 멈춤 여부 전환">⏸ 스킬: 멈춤</button>
+          <div class="gold-text modal-gold">남은 스킬 포인트: <strong id="skills-points">0</strong> PT</div>
+        </div>
+      </div>
+
+      <div id="skill-tree-grid" class="skill-tree-grid"></div>
+
+      <div id="skill-mastery-bar" class="skill-mastery-bar"></div>
+
+      <div class="modal-footer">
+        <button id="btn-close-skills" class="pixel-btn primary-btn">닫기 (T)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CHARACTER STATS MODAL (C KEY) -->
+  <div id="modal-stats" class="overlay-screen hidden">
+    <div class="pixel-panel modal-panel stats-panel">
+      <div class="modal-header">
+        <h2>📊 캐릭터 스탯 <span class="inv-key-hint">[C / ESC 닫기]</span></h2>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <button id="btn-statpause-toggle" class="pixel-btn sm-btn" title="스탯창 열 때 멈춤 여부 전환">⏸ 스탯: 멈춤</button>
+          <div class="gold-text modal-gold">남은 포인트: <strong id="stats-points">0</strong> PT</div>
+        </div>
+      </div>
+
+      <div id="stats-alloc-list" class="stats-alloc-list"></div>
+
+      <div class="inv-sub-title" style="margin-top:12px;text-align:left;">현재 최종 능력치 (장비 + 스탯 합산)</div>
+      <div id="stats-summary-box" class="inv-stats-box" style="margin-bottom:12px;"></div>
+
+      <div class="modal-footer">
+        <button id="btn-close-stats" class="pixel-btn primary-btn">닫기 (C)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DIABLO-STYLE INVENTORY & EQUIPMENT MODAL (I KEY) -->
+  <div id="modal-inventory" class="overlay-screen hidden">
+    <div class="pixel-panel modal-panel inv-panel">
+      <div class="modal-header">
+        <h2>🎒 장비 &amp; 인벤토리 <span class="inv-key-hint">[I / ESC 닫기]</span></h2>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <button id="btn-invpause-toggle" class="pixel-btn sm-btn" title="인벤토리 열 때 멈춤 여부 전환">⏸ 멈춤</button>
+          <div class="gold-text modal-gold">보유 골드: <strong id="inv-gold">0</strong>G · 가방 <strong id="inv-count">0/20</strong></div>
+        </div>
+      </div>
+
+      <div class="inv-layout">
+        <!-- Left: Equipped Gear + Live Stats -->
+        <div class="inv-left">
+          <div class="inv-sub-title">장착 중인 장비</div>
+          <div id="equip-slots" class="equip-grid"></div>
+
+          <div class="inv-sub-title" style="margin-top:12px;">캐릭터 종합 능력치</div>
+          <div id="inv-stats" class="inv-stats-box"></div>
+        </div>
+
+        <!-- Right: 20-Slot Diablo Bag Grid + Auto-Sell Bar -->
+        <div class="inv-right">
+          <div class="inv-sub-title">가방 (클릭: 상세 · 더블클릭: 장착 · 우클릭: 즉시 판매)</div>
+          <div id="bag-grid" class="bag-grid"></div>
+
+          <div class="autosell-bar">
+            <span class="autosell-label">자동 판매 (획득 시 즉시 판매):</span>
+            <label class="autosell-chk" style="color:#e6e8f0;"><input type="checkbox" id="chk-auto-common" /> 일반</label>
+            <label class="autosell-chk" style="color:#5aa9ff;"><input type="checkbox" id="chk-auto-magic" /> 매직</label>
+            <label class="autosell-chk" style="color:#ffd93b;"><input type="checkbox" id="chk-auto-rare" /> 레어</label>
+            <button id="btn-sell-checked" class="pixel-btn gold-btn sm-btn">체크 등급 일괄 판매</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Selected Item Tooltip / Action Bar -->
+      <div id="item-detail" class="item-detail-box">
+        <div class="detail-empty">아이템을 클릭하면 상세 옵션 확인, 장착 또는 판매를 할 수 있습니다.</div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-close-inv" class="pixel-btn primary-btn">닫기 (I)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAUSE MODAL -->
+  <div id="modal-pause" class="overlay-screen hidden">
+    <div class="pixel-panel modal-panel sm-panel">
+      <h2>⏸ 일시정지</h2>
+      <div class="pause-actions">
+        <button id="btn-resume" class="pixel-btn primary-btn">▶ 계속하기</button>
+        <button id="btn-pause-codex" class="pixel-btn info-btn">📖 스킬 업그레이드 도감</button>
+        <button id="btn-pause-quit" class="pixel-btn danger-btn">타이틀로 돌아가기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONFIRM QUIT TO TITLE MODAL -->
+  <div id="modal-confirm-quit" class="overlay-screen hidden" style="z-index:30;">
+    <div class="pixel-panel modal-panel sm-panel">
+      <h2 style="color:#ffd93b;margin-bottom:10px;">⚠ 타이틀로 돌아가기</h2>
+      <p class="modal-sub" style="font-size:13px;line-height:1.5;margin-bottom:16px;">
+        정말 현재 게임을 종료하고 타이틀로 돌아가시겠습니까?<br />
+        <span style="color:#8df556;">(장착 중인 장비는 그대로 유지됩니다!)</span>
+      </p>
+      <div class="pause-actions">
+        <button id="btn-confirm-quit-yes" class="pixel-btn danger-btn">예, 타이틀로 돌아가기</button>
+        <button id="btn-confirm-quit-no" class="pixel-btn primary-btn">취소 (계속하기)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GAME OVER / VICTORY MODAL -->
+  <div id="modal-result" class="overlay-screen hidden">
+    <div class="pixel-panel modal-panel sm-panel">
+      <h2 id="result-title" class="result-title">GAME OVER</h2>
+      <div id="result-stats" class="result-stats"></div>
+      <div class="pause-actions">
+        <button id="btn-retry" class="pixel-btn primary-btn">↻ 다시 도전</button>
+        <button id="btn-result-title" class="pixel-btn">타이틀 / 상점으로</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts loaded in order so index.html works directly via file:// without CORS issues -->
+  <script src="src/audio.js"></script>
+  <script src="src/sprites.js"></script>
+  <script src="src/data.js"></script>
+  <script src="src/game.js"></script>
+  <script src="src/ui.js"></script>
+</body>
+</html>

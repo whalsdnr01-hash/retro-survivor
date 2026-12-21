@@ -1,0 +1,2213 @@
+// Core 60fps 8-bit Vampire Survivors Game Engine
+window.RetroSurvivor = window.RetroSurvivor || {};
+
+(function (RS) {
+  const { DATA } = RS;
+
+  class GameEngine {
+    constructor(canvas, callbacks) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      this.callbacks = callbacks || {};
+
+      this.state = 'title'; // title | playing | paused | levelup | chest | gameover | victory
+      this.gameSpeed = 1; // 1 | 2 | 3 | 4 | 5
+      this.lastFrameTime = 0;
+      this.rafId = null;
+
+      this.keys = {};
+      this.touchMove = { active: false, startX: 0, startY: 0, dx: 0, dy: 0 };
+
+      this.resetEntities();
+      this.bindInputs();
+      this.resize();
+      window.addEventListener('resize', () => this.resize());
+    }
+
+    resetEntities() {
+      this.elapsed = 0;
+      this.kills = 0;
+      this.runGold = 0;
+      this.shakeTime = 0;
+      this.shakeMag = 0;
+      this.screenFlash = 0;
+      this.screenFlashColor = '#ffffff';
+
+      this.player = null;
+      this.enemies = [];
+      this.projectiles = [];
+      this.enemyBullets = [];
+      this.slashes = [];
+      this.lightnings = [];
+      this.chainArcs = [];
+      this.arrowRains = [];
+      this.explosions = [];
+      this.gems = [];
+      this.pickups = [];
+      this.lootDrops = [];
+      this.pots = [];
+      this.particles = [];
+      this.damageTexts = [];
+      this.firstLootDropped = false;
+      this.levelUpOpen = false;
+      this.inventoryOpen = false;
+      this.statsOpen = false;
+      this.skillsOpen = false;
+      this.pendingLevelUps = 0;
+
+      this.spawnTimer = 0;
+      this.potTimer = 0;
+      this.triggeredEvents = {};
+      this.finalBoss = null;
+      this.orbitAngle = 0;
+      this.bannerText = '';
+      this.bannerTimer = 0;
+    }
+
+    resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      this.viewW = window.innerWidth;
+      this.viewH = window.innerHeight;
+      this.canvas.width = Math.floor(this.viewW * dpr);
+      this.canvas.height = Math.floor(this.viewH * dpr);
+      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      this.ctx.imageSmoothingEnabled = false;
+    }
+
+    bindInputs() {
+      window.addEventListener('keydown', (e) => {
+        const k = e.key.toLowerCase();
+        this.keys[k] = true;
+        if (k === 'escape' || k === 'p') {
+          if (this.skillsOpen) {
+            this.toggleSkills();
+          } else if (this.inventoryOpen) {
+            this.toggleInventory();
+          } else if (this.statsOpen) {
+            this.toggleStats();
+          } else if (this.state === 'playing') {
+            this.pause();
+          } else if (this.state === 'paused') {
+            this.resume();
+          }
+        }
+        if (k === 'i') {
+          if (this.state === 'playing' || this.state === 'inventory' || this.inventoryOpen) {
+            this.toggleInventory();
+          }
+        }
+        if (k === 'c') {
+          if (this.state === 'playing' || this.state === 'stats' || this.statsOpen) {
+            this.toggleStats();
+          }
+        }
+        if (k === 't') {
+          if (this.state === 'playing' || this.state === 'skills' || this.skillsOpen) {
+            this.toggleSkills();
+          }
+        }
+        if (k === ',' || k === '<') {
+          if (this.state === 'playing') this.changeSpeed(-1);
+        }
+        if (k === '.' || k === '>') {
+          if (this.state === 'playing') this.changeSpeed(1);
+        }
+        if (this.levelUpOpen) {
+          if (k === '1' || k === '2' || k === '3') {
+            if (this.callbacks.onLevelUpShortcut) {
+              this.callbacks.onLevelUpShortcut(parseInt(k, 10) - 1);
+            }
+          }
+        }
+      });
+      window.addEventListener('keyup', (e) => {
+        this.keys[e.key.toLowerCase()] = false;
+      });
+
+      // Touch drag joystick for mobile/tablet
+      this.canvas.addEventListener('touchstart', (e) => {
+        if (this.state !== 'playing') return;
+        const t = e.touches[0];
+        this.touchMove.active = true;
+        this.touchMove.startX = t.clientX;
+        this.touchMove.startY = t.clientY;
+        this.touchMove.dx = 0;
+        this.touchMove.dy = 0;
+      }, { passive: true });
+
+      this.canvas.addEventListener('touchmove', (e) => {
+        if (!this.touchMove.active) return;
+        const t = e.touches[0];
+        const dx = t.clientX - this.touchMove.startX;
+        const dy = t.clientY - this.touchMove.startY;
+        const len = Math.hypot(dx, dy);
+        if (len > 8) {
+          this.touchMove.dx = dx / len;
+          this.touchMove.dy = dy / len;
+        }
+      }, { passive: true });
+
+      this.canvas.addEventListener('touchend', () => {
+        this.touchMove.active = false;
+        this.touchMove.dx = 0;
+        this.touchMove.dy = 0;
+      });
+    }
+
+    startRun(charId) {
+      const charDef = DATA.CHARACTERS.find((c) => c.id === charId) || DATA.CHARACTERS[0];
+      const up = RS.save.data.upgrades;
+
+      this.resetEntities();
+
+      const maxHp = charDef.maxHp + (up.hp || 0) * 20;
+      this.player = {
+        charDef,
+        x: 0,
+        y: 0,
+        facingX: 1,
+        facingY: 0,
+        flipX: false,
+        hp: maxHp,
+        maxHp,
+        baseMaxHp: maxHp,
+        baseSpeed: charDef.speed * (1 + (up.speed || 0) * 0.06),
+        baseMight: charDef.might * (1 + (up.might || 0) * 0.08),
+        baseCooldown: charDef.cooldown * (1 - (up.cooldown || 0) * 0.05),
+        baseMagnet: 72,
+        expMult: 1 + (up.exp || 0) * 0.15,
+        baseLifesteal: (up.lifesteal || 0) * 1.5,
+        baseCrit: charDef.crit,
+        greedMult: 1 + (up.greed || 0) * 0.2,
+        level: 1,
+        exp: 0,
+        expNext: 12,
+        invuln: 0,
+        flashTimer: 0,
+        animTimer: 0,
+        animFrame: 0,
+        radius: 14,
+        weapons: {}, // id -> { level, evolved: bool, evolvedId: string|null, cdTimer: number }
+        passives: {},
+        skillPoints: 0,
+        masteryLevel: 0,
+        statPoints: 0,
+        allocatedStats: { hp: 0, might: 0, atkSpeed: 0, speed: 0, crit: 0, cooldown: 0 },
+        equipment: JSON.parse(JSON.stringify(RS.save.data.equipment || { weapon: null, armor: null, gloves: null, ring: null, amulet: null })),
+        inventory: [], // max 20 Diablo-style loot items
+        regenTimer: 0,
+      };
+
+      this.recalcMaxHp();
+      this.player.hp = this.player.maxHp;
+      this.addWeapon(charDef.startWeapon);
+
+      this.state = 'playing';
+      RS.audio.startBgm('field');
+      this.showBanner('16-BIT QUEST START! I키로 장비창을 열 수 있습니다!');
+
+      if (this.callbacks.onHudUpdate) this.callbacks.onHudUpdate(this);
+
+      this.lastFrameTime = performance.now();
+      if (!this.rafId) {
+        this.loop(this.lastFrameTime);
+      }
+    }
+
+    pause() {
+      if (this.state !== 'playing') return;
+      this.state = 'paused';
+      if (this.callbacks.onPauseChange) this.callbacks.onPauseChange(true);
+    }
+
+    resume() {
+      if (this.state !== 'paused' && this.state !== 'levelup' && this.state !== 'chest' && this.state !== 'inventory' && this.state !== 'stats' && this.state !== 'skills') return;
+      this.state = 'playing';
+      this.inventoryOpen = false;
+      this.statsOpen = false;
+      this.skillsOpen = false;
+      this.lastFrameTime = performance.now();
+      if (this.callbacks.onPauseChange) this.callbacks.onPauseChange(false);
+      if (this.callbacks.onInventoryToggle) this.callbacks.onInventoryToggle(false, this);
+      if (this.callbacks.onStatsToggle) this.callbacks.onStatsToggle(false, this);
+      if (this.callbacks.onSkillsToggle) this.callbacks.onSkillsToggle(false, this);
+    }
+
+    stopToTitle() {
+      this.state = 'title';
+      this.inventoryOpen = false;
+      this.statsOpen = false;
+      this.skillsOpen = false;
+      this.levelUpOpen = false;
+      RS.audio.stopBgm();
+    }
+
+    changeSpeed(delta) {
+      const next = Math.max(1, Math.min(5, this.gameSpeed + delta));
+      if (next === this.gameSpeed) return this.gameSpeed;
+      this.gameSpeed = next;
+      RS.audio.playClick();
+      if (this.callbacks.onSpeedChange) this.callbacks.onSpeedChange(this.gameSpeed);
+      return this.gameSpeed;
+    }
+
+    toggleInventory() {
+      if (!this.inventoryOpen && this.state === 'playing') {
+        this.inventoryOpen = true;
+        const shouldPause = RS.save.data.pauseOnInventory !== false;
+        if (shouldPause) {
+          this.state = 'inventory';
+        }
+        RS.audio.playClick();
+        if (this.callbacks.onInventoryToggle) this.callbacks.onInventoryToggle(true, this);
+      } else if (this.inventoryOpen) {
+        this.inventoryOpen = false;
+        if (this.state === 'inventory') {
+          this.state = 'playing';
+          this.lastFrameTime = performance.now();
+        }
+        RS.audio.playClick();
+        if (this.callbacks.onInventoryToggle) this.callbacks.onInventoryToggle(false, this);
+      }
+    }
+
+    syncInventoryPauseMode() {
+      if (!this.inventoryOpen) return;
+      const shouldPause = RS.save.data.pauseOnInventory !== false;
+      if (shouldPause && this.state === 'playing') {
+        this.state = 'inventory';
+      } else if (!shouldPause && this.state === 'inventory') {
+        this.state = 'playing';
+        this.lastFrameTime = performance.now();
+      }
+    }
+
+    toggleStats() {
+      if (!this.statsOpen && this.state === 'playing') {
+        this.statsOpen = true;
+        const shouldPause = RS.save.data.pauseOnStats !== false;
+        if (shouldPause) {
+          this.state = 'stats';
+        }
+        RS.audio.playClick();
+        if (this.callbacks.onStatsToggle) this.callbacks.onStatsToggle(true, this);
+      } else if (this.statsOpen) {
+        this.statsOpen = false;
+        if (this.state === 'stats') {
+          this.state = 'playing';
+          this.lastFrameTime = performance.now();
+        }
+        RS.audio.playClick();
+        if (this.callbacks.onStatsToggle) this.callbacks.onStatsToggle(false, this);
+      }
+    }
+
+    syncStatsPauseMode() {
+      if (!this.statsOpen) return;
+      const shouldPause = RS.save.data.pauseOnStats !== false;
+      if (shouldPause && this.state === 'playing') {
+        this.state = 'stats';
+      } else if (!shouldPause && this.state === 'stats') {
+        this.state = 'playing';
+        this.lastFrameTime = performance.now();
+      }
+    }
+
+    allocateStat(statId, amount = 1) {
+      const p = this.player;
+      if (!p || p.statPoints <= 0) return false;
+      const spend = Math.min(amount, p.statPoints);
+      if (spend <= 0) return false;
+      p.statPoints -= spend;
+      p.allocatedStats[statId] = (p.allocatedStats[statId] || 0) + spend;
+      if (statId === 'hp') {
+        this.recalcMaxHp();
+      }
+      RS.audio.playClick();
+      if (this.callbacks.onHudUpdate) this.callbacks.onHudUpdate(this);
+      return true;
+    }
+
+    // --- T-KEY SKILL TREE ---
+    toggleSkills() {
+      if (!this.skillsOpen && this.state === 'playing') {
+        this.skillsOpen = true;
+        const shouldPause = RS.save.data.pauseOnSkills !== false;
+        if (shouldPause) {
+          this.state = 'skills';
+        }
+        RS.audio.playClick();
+        if (this.callbacks.onSkillsToggle) this.callbacks.onSkillsToggle(true, this);
+      } else if (this.skillsOpen) {
+        this.skillsOpen = false;
+        if (this.state === 'skills') {
+          this.state = 'playing';
+          this.lastFrameTime = performance.now();
+        }
+        RS.audio.playClick();
+        if (this.callbacks.onSkillsToggle) this.callbacks.onSkillsToggle(false, this);
+      }
+    }
+
+    syncSkillsPauseMode() {
+      if (!this.skillsOpen) return;
+      const shouldPause = RS.save.data.pauseOnSkills !== false;
+      if (shouldPause && this.state === 'playing') {
+        this.state = 'skills';
+      } else if (!shouldPause && this.state === 'skills') {
+        this.state = 'playing';
+        this.lastFrameTime = performance.now();
+      }
+    }
+
+    isSkillUnlocked(skillId) {
+      for (const b of DATA.SKILL_TREE) {
+        for (const node of b.nodes) {
+          if (node.id === skillId) {
+            if (!node.reqId) return true;
+            const reqW = this.player.weapons[node.reqId];
+            return !!(reqW && reqW.level >= node.reqLv);
+          }
+        }
+      }
+      return true;
+    }
+
+    spendSkillPoint(skillId) {
+      const p = this.player;
+      if (!p || p.skillPoints <= 0) return false;
+      if (skillId === 'mastery') {
+        p.skillPoints--;
+        p.masteryLevel++;
+        RS.audio.playClick();
+        if (this.callbacks.onHudUpdate) this.callbacks.onHudUpdate(this);
+        return true;
+      }
+      if (!this.isSkillUnlocked(skillId)) return false;
+      const def = DATA.WEAPONS[skillId];
+      if (!def) return false;
+      const owned = p.weapons[skillId];
+      if (owned && (owned.evolved || owned.level >= def.maxLevel)) return false;
+      p.skillPoints--;
+      const evo = this.addWeapon(skillId);
+      if (!evo) RS.audio.playClick();
+      if (this.callbacks.onHudUpdate) this.callbacks.onHudUpdate(this);
+      return true;
+    }
+
+    // --- EQUIPMENT BONUS AGGREGATION ---
+    getEquipBonus(statKey) {
+      if (!this.player || !this.player.equipment) return 0;
+      let sum = 0;
+      for (const slot in this.player.equipment) {
+        const item = this.player.equipment[slot];
+        if (item && item.stats && item.stats[statKey]) {
+          sum += item.stats[statKey];
+        }
+      }
+      return sum;
+    }
+
+    recalcMaxHp() {
+      const p = this.player;
+      const oldMax = p.maxHp;
+      const statHp = (p.allocatedStats.hp || 0) * 12;
+      const equipHp = this.getEquipBonus('maxHp');
+      p.maxHp = p.baseMaxHp + statHp + equipHp;
+      if (p.maxHp > oldMax) {
+        p.hp = Math.min(p.maxHp, p.hp + (p.maxHp - oldMax));
+      } else if (p.hp > p.maxHp) {
+        p.hp = p.maxHp;
+      }
+    }
+
+    equipItem(uid) {
+      const p = this.player;
+      const idx = p.inventory.findIndex((it) => it.uid === uid);
+      if (idx === -1) return false;
+      const item = p.inventory[idx];
+      const prev = p.equipment[item.slot];
+      p.inventory.splice(idx, 1);
+      if (prev) p.inventory.splice(idx, 0, prev);
+      p.equipment[item.slot] = item;
+      RS.save.setEquipment(p.equipment);
+      this.recalcMaxHp();
+      RS.audio.playEquip();
+      if (this.callbacks.onHudUpdate) this.callbacks.onHudUpdate(this);
+      return true;
+    }
+
+    unequipSlot(slot) {
+      const p = this.player;
+      const item = p.equipment[slot];
+      if (!item || p.inventory.length >= 20) return false;
+      p.equipment[slot] = null;
+      p.inventory.push(item);
+      RS.save.setEquipment(p.equipment);
+      this.recalcMaxHp();
+      RS.audio.playClick();
+      if (this.callbacks.onHudUpdate) this.callbacks.onHudUpdate(this);
+      return true;
+    }
+
+    sellItem(uid) {
+      const p = this.player;
+      const idx = p.inventory.findIndex((it) => it.uid === uid);
+      if (idx === -1) return false;
+      const item = p.inventory[idx];
+      p.inventory.splice(idx, 1);
+      const gain = Math.round(item.sellGold * this.getGreedMult());
+      this.runGold += gain;
+      RS.audio.playCoin();
+      if (this.callbacks.onHudUpdate) this.callbacks.onHudUpdate(this);
+      return gain;
+    }
+
+    sellCheckedRarities() {
+      const p = this.player;
+      const auto = RS.save.data.autoSell || {};
+      let soldCount = 0;
+      let totalGold = 0;
+      for (let i = p.inventory.length - 1; i >= 0; i--) {
+        const it = p.inventory[i];
+        if (it.rarity !== 'legendary' && auto[it.rarity]) {
+          p.inventory.splice(i, 1);
+          totalGold += Math.round(it.sellGold * this.getGreedMult());
+          soldCount++;
+        }
+      }
+      if (soldCount > 0) {
+        this.runGold += totalGold;
+        RS.audio.playCoin();
+        if (this.callbacks.onHudUpdate) this.callbacks.onHudUpdate(this);
+      }
+      return { soldCount, totalGold };
+    }
+
+    // --- COMPUTED PLAYER STATS ---
+    getMight() {
+      const st = (this.player.allocatedStats.might || 0) * 0.04;
+      const mas = (this.player.masteryLevel || 0) * 0.08;
+      const eq = this.getEquipBonus('might') / 100;
+      return this.player.baseMight * (1 + st + mas + eq);
+    }
+
+    getAttackSpeedMult() {
+      const st = (this.player.allocatedStats.atkSpeed || 0) * 0.04;
+      const mas = (this.player.masteryLevel || 0) * 0.04;
+      const eq = this.getEquipBonus('atkSpeed') / 100;
+      return 1 + st + mas + eq;
+    }
+
+    getCooldownMult() {
+      const stCd = Math.min(0.45, (this.player.allocatedStats.cooldown || 0) * 0.015);
+      const eq = this.getEquipBonus('cooldown') / 100;
+      const cdBase = Math.max(0.28, this.player.baseCooldown * (1 - stCd - eq));
+      return Math.max(0.14, cdBase / this.getAttackSpeedMult());
+    }
+
+    getSpeed() {
+      const st = (this.player.allocatedStats.speed || 0) * 0.025;
+      const eq = this.getEquipBonus('speed') / 100;
+      return this.player.baseSpeed * (1 + st + eq);
+    }
+
+    getProjSpeedMult() {
+      const st = (this.player.allocatedStats.speed || 0) * 0.02;
+      return 1 + st;
+    }
+
+    getArmor() {
+      const st = Math.floor((this.player.allocatedStats.hp || 0) * 0.3);
+      return st + this.getEquipBonus('armor');
+    }
+
+    getMagnetRadius() {
+      return this.player.baseMagnet;
+    }
+
+    getCritChance() {
+      const st = (this.player.allocatedStats.crit || 0) * 0.02;
+      const eq = this.getEquipBonus('crit') / 100;
+      return Math.min(0.95, this.player.baseCrit + st + eq);
+    }
+
+    getAreaMult() {
+      const st = (this.player.allocatedStats.crit || 0) * 0.015;
+      return 1 + st;
+    }
+
+    getGreedMult() {
+      return this.player.greedMult + this.getEquipBonus('greed') / 100;
+    }
+
+    getLifesteal() {
+      const st = (this.player.allocatedStats.cooldown || 0) * 0.2;
+      return (this.player.baseLifesteal || 0) + st + this.getEquipBonus('lifesteal');
+    }
+
+    // --- WEAPON & PASSIVE MANAGEMENT ---
+    addWeapon(id) {
+      const def = DATA.WEAPONS[id];
+      if (!def) return null;
+      if (this.player.weapons[id]) {
+        const w = this.player.weapons[id];
+        if (!w.evolved && w.level < def.maxLevel) {
+          w.level++;
+          // Auto-evolve immediately upon reaching max level (LV.8)!
+          if (w.level >= def.maxLevel && def.evolveTo) {
+            const evoDef = this.evolveWeapon(id);
+            RS.audio.playEvolution();
+            this.showBanner(`★ 스킬 각성! [${evoDef.name}] 업그레이드! ★`);
+            return evoDef;
+          }
+        }
+      } else {
+        this.player.weapons[id] = { level: 1, evolved: false, evolvedId: null, cdTimer: 0.15 };
+      }
+      return null;
+    }
+
+    addPassive(id) {
+      const cur = this.player.passives[id] || 0;
+      if (cur < DATA.PASSIVES[id].maxLevel) {
+        this.player.passives[id] = cur + 1;
+        if (id === 'pendant') {
+          this.recalcMaxHp();
+        }
+      }
+    }
+
+    getAvailableEvolutions() {
+      const evos = [];
+      for (const wId in this.player.weapons) {
+        const w = this.player.weapons[wId];
+        const def = DATA.WEAPONS[wId];
+        if (!w.evolved && w.level >= def.maxLevel && (this.player.passives[def.evolveWith] || 0) >= 1) {
+          evos.push({ weaponId: wId, evoDef: DATA.EVOLUTIONS[def.evolveTo] });
+        }
+      }
+      return evos;
+    }
+
+    evolveWeapon(weaponId) {
+      const w = this.player.weapons[weaponId];
+      const def = DATA.WEAPONS[weaponId];
+      if (!w || !def) return null;
+      w.evolved = true;
+      w.evolvedId = def.evolveTo;
+      w.cdTimer = 0.05;
+      return DATA.EVOLUTIONS[def.evolveTo];
+    }
+
+    getLevelUpChoices() {
+      const pool = [];
+      const weaponCount = Object.keys(this.player.weapons).length;
+      const passiveCount = Object.keys(this.player.passives).length;
+
+      // Skills only (Passives removed — replaced by C-key Stat Points!)
+      for (const id in DATA.WEAPONS) {
+        const def = DATA.WEAPONS[id];
+        const owned = this.player.weapons[id];
+        if (owned) {
+          if (!owned.evolved && owned.level < def.maxLevel) {
+            const willEvolve = owned.level === def.maxLevel - 1 && def.evolveTo;
+            const evoDef = willEvolve ? DATA.EVOLUTIONS[def.evolveTo] : null;
+            pool.push({
+              type: 'weapon',
+              id,
+              name: willEvolve ? `★ ${evoDef.name}` : def.name,
+              icon: willEvolve ? evoDef.icon : def.icon,
+              nextLevel: owned.level + 1,
+              desc: willEvolve ? evoDef.desc : (def.levelUps[owned.level] || def.desc),
+              badge: willEvolve ? '★ 최종 업그레이드!' : `LV.${owned.level} → ${owned.level + 1}`,
+            });
+          }
+        } else if (weaponCount < 6) {
+          pool.push({
+            type: 'weapon',
+            id,
+            name: def.name,
+            icon: def.icon,
+            nextLevel: 1,
+            desc: def.desc,
+            badge: 'NEW 스킬',
+          });
+        }
+      }
+
+      // Shuffle and pick 3
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+
+      const choices = pool.slice(0, 3);
+      if (choices.length === 0) {
+        choices.push(
+          { type: 'bonus_stat', id: 'bonus_stat', name: '보너스 스탯 +3', icon: 'icon_ring', desc: '추가 스탯 포인트 3점을 즉시 획득합니다!', badge: '스탯 보너스' },
+          { type: 'heal', id: 'heal', name: '구운 고기', icon: 'meat', desc: '체력을 60 회복합니다.', badge: '회복' },
+          { type: 'gold', id: 'gold', name: '황금 주머니', icon: 'coin', desc: '골드 50을 즉시 획득합니다.', badge: '보너스' }
+        );
+      }
+      return choices;
+    }
+
+    applyLevelUpChoice(choice) {
+      if (choice.type === 'weapon') {
+        this.addWeapon(choice.id);
+      } else if (choice.type === 'bonus_stat') {
+        this.player.statPoints += 3;
+        RS.audio.playLevelUp();
+      } else if (choice.type === 'heal') {
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + 60);
+        RS.audio.playHeal();
+      } else if (choice.type === 'gold') {
+        this.runGold += 50;
+        RS.audio.playCoin();
+      }
+
+      if (this.pendingLevelUps > 0) {
+        this.pendingLevelUps--;
+        this.openLevelUpChoices();
+      } else {
+        const p = this.player;
+        if (p.exp >= p.expNext) {
+          this.triggerLevelUp();
+        } else {
+          this.levelUpOpen = false;
+          if (this.state === 'levelup') {
+            this.resume();
+          }
+        }
+      }
+      if (this.callbacks.onHudUpdate) this.callbacks.onHudUpdate(this);
+    }
+
+    syncLevelUpPauseMode() {
+      if (!this.levelUpOpen) return;
+      const shouldPause = RS.save.data.pauseOnLevelUp !== false;
+      if (shouldPause && this.state === 'playing') {
+        this.state = 'levelup';
+      } else if (!shouldPause && this.state === 'levelup') {
+        this.state = 'playing';
+        this.lastFrameTime = performance.now();
+      }
+    }
+
+    openBossChest() {
+      this.state = 'chest';
+      RS.audio.playChestFanfare();
+
+      const rewards = [];
+      this.player.skillPoints += 2;
+      this.player.statPoints += 3;
+      rewards.push({
+        kind: 'evolution',
+        name: '스킬 포인트 +2 · 스탯 포인트 +3',
+        icon: 'icon_thousand',
+        desc: 'T키(스킬 트리)와 C키(스탯 창)에서 자유롭게 투자하세요!',
+        badge: '보스 보상',
+      });
+
+      // Bonus gold & heal
+      const bonusGold = Math.floor((40 + Math.random() * 40) * this.player.greedMult);
+      this.runGold += bonusGold;
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + 30);
+      rewards.push({
+        kind: 'gold',
+        name: `황금 보물 +${bonusGold}G`,
+        icon: 'coin',
+        desc: '체력도 30 회복되었습니다!',
+        badge: '보너스',
+      });
+
+      if (this.callbacks.onChestOpen) {
+        this.callbacks.onChestOpen(rewards);
+      }
+      if (this.callbacks.onHudUpdate) this.callbacks.onHudUpdate(this);
+    }
+
+    // --- MAIN LOOP (Sub-stepped for accurate 1x~5x speed) ---
+    loop(now) {
+      this.rafId = requestAnimationFrame((t) => this.loop(t));
+      const dt = Math.min((now - this.lastFrameTime) / 1000, 0.04);
+      this.lastFrameTime = now;
+
+      if (this.state === 'playing') {
+        const steps = this.gameSpeed || 1;
+        for (let s = 0; s < steps; s++) {
+          if (this.state !== 'playing') break;
+          this.update(dt);
+        }
+      }
+      if (this.state !== 'title') {
+        this.render();
+      }
+    }
+
+    update(dt) {
+      this.elapsed += dt;
+      if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
+      if (this.screenFlash > 0) this.screenFlash = Math.max(0, this.screenFlash - dt * 3);
+      if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
+
+      this.updatePlayer(dt);
+      this.updateSpawner(dt);
+      this.updateWeapons(dt);
+      this.updateProjectiles(dt);
+      this.updateEnemies(dt);
+      this.updateEnemyBullets(dt);
+      this.updateGemsAndPickups(dt);
+      this.updateEffects(dt);
+
+      if (this.callbacks.onHudUpdate) {
+        this.callbacks.onHudUpdate(this);
+      }
+    }
+
+    updatePlayer(dt) {
+      const p = this.player;
+      if (p.invuln > 0) p.invuln -= dt;
+      if (p.flashTimer > 0) p.flashTimer -= dt;
+
+      // HP Regen (Equipment regen)
+      const totalRegen = this.getEquipBonus('regen');
+      if (totalRegen > 0) {
+        p.regenTimer += dt;
+        if (p.regenTimer >= 1.0) {
+          p.regenTimer = 0;
+          if (p.hp < p.maxHp) {
+            p.hp = Math.min(p.maxHp, p.hp + totalRegen);
+          }
+        }
+      }
+
+      let mx = 0;
+      let my = 0;
+      if (this.keys['w'] || this.keys['arrowup']) my -= 1;
+      if (this.keys['s'] || this.keys['arrowdown']) my += 1;
+      if (this.keys['a'] || this.keys['arrowleft']) mx -= 1;
+      if (this.keys['d'] || this.keys['arrowright']) mx += 1;
+
+      if (mx === 0 && my === 0 && this.touchMove.active) {
+        mx = this.touchMove.dx;
+        my = this.touchMove.dy;
+      }
+
+      const len = Math.hypot(mx, my);
+      if (len > 0) {
+        mx /= len;
+        my /= len;
+        const spd = this.getSpeed();
+        p.x += mx * spd * dt;
+        p.y += my * spd * dt;
+        p.facingX = mx;
+        p.facingY = my;
+        if (Math.abs(mx) > 0.1) p.flipX = mx < 0;
+
+        p.animTimer += dt;
+        if (p.animTimer >= 0.16) {
+          p.animTimer = 0;
+          p.animFrame = 1 - p.animFrame;
+        }
+      } else {
+        p.animFrame = 0;
+      }
+    }
+
+    // --- 10-MINUTE WAVE & BOSS SPAWNER ---
+    updateSpawner(dt) {
+      const t = this.elapsed;
+
+      // Special timed events & Elite Bosses (2x horde volume)
+      if (t >= 120 && !this.triggeredEvents.ev2m) {
+        this.triggeredEvents.ev2m = true;
+        this.showBanner('⚠ 슬라임 대군 포위망!');
+        this.spawnRing('slime', 48, 360);
+      }
+      if (t >= 150 && !this.triggeredEvents.boss1) {
+        this.triggeredEvents.boss1 = true;
+        this.showBanner('👑 엘리트 보스 [킹 슬라임] 출현!');
+        this.spawnEnemy('kingslime', 1.0);
+      }
+      if (t >= 240 && !this.triggeredEvents.ev4m) {
+        this.triggeredEvents.ev4m = true;
+        this.showBanner('⚠ 고블린 돌격대 출현!');
+        this.spawnRing('goblin', 52, 390);
+      }
+      if (t >= 300 && !this.triggeredEvents.boss2) {
+        this.triggeredEvents.boss2 = true;
+        this.showBanner('👑 엘리트 보스 [강화 킹 슬라임] 출현!');
+        this.spawnEnemy('kingslime', 1.7);
+      }
+      if (t >= 360 && !this.triggeredEvents.ev6m) {
+        this.triggeredEvents.ev6m = true;
+        this.showBanner('⚠ 동굴 박쥐 떼 습격!');
+        this.spawnRing('bat', 68, 400);
+      }
+      if (t >= 450 && !this.triggeredEvents.boss3) {
+        this.triggeredEvents.boss3 = true;
+        this.showBanner('👑 엘리트 보스 [대왕 킹 슬라임] 출현!');
+        this.spawnEnemy('kingslime', 2.5);
+      }
+      if (t >= 480 && !this.triggeredEvents.ev8m) {
+        this.triggeredEvents.ev8m = true;
+        this.showBanner('⚠ 오크 군단 총공세!');
+        this.spawnRing('orc', 44, 410);
+      }
+      if (t >= 540 && !this.triggeredEvents.boss4) {
+        this.triggeredEvents.boss4 = true;
+        this.showBanner('👑 마지막 엘리트 보스 출현!');
+        this.spawnEnemy('kingslime', 3.2);
+      }
+      if (t >= DATA.TARGET_TIME && !this.triggeredEvents.finalBoss) {
+        this.triggeredEvents.finalBoss = true;
+        this.showBanner('🔥 최종 보스 [마왕 레드 드래곤] 강림! 처치하라!');
+        RS.audio.startBgm('boss');
+        this.triggerShake(0.6, 10);
+        this.finalBoss = this.spawnEnemy('dragon', 1.0);
+      }
+
+      // Regular enemy waves (2x horde volume, scales smoothly over 10 minutes)
+      const minute = t / 60;
+      const maxEnemies = Math.min(420, 70 + Math.floor(minute * 44));
+      const spawnInterval = Math.max(0.10, 0.72 - minute * 0.065);
+
+      this.spawnTimer += dt;
+      if (this.spawnTimer >= spawnInterval && this.enemies.length < maxEnemies) {
+        this.spawnTimer = 0;
+        const count = minute > 6 ? 6 : minute > 3 ? 4 : 2;
+        const hpScale = 1 + minute * 0.22;
+        for (let i = 0; i < count; i++) {
+          const type = this.pickWaveEnemyType(minute);
+          this.spawnEnemy(type, hpScale);
+        }
+      }
+    }
+
+    pickWaveEnemyType(minute) {
+      const r = Math.random();
+      if (minute < 1.2) return r < 0.8 ? 'slime' : 'blueslime';
+      if (minute < 2.5) return r < 0.45 ? 'slime' : r < 0.8 ? 'blueslime' : 'goblin';
+      if (minute < 4.2) return r < 0.25 ? 'blueslime' : r < 0.6 ? 'goblin' : r < 0.85 ? 'bat' : 'skeleton';
+      if (minute < 6.2) return r < 0.2 ? 'goblin' : r < 0.45 ? 'bat' : r < 0.8 ? 'skeleton' : 'orc';
+      if (minute < 8.2) return r < 0.2 ? 'bat' : r < 0.45 ? 'skeleton' : r < 0.8 ? 'orc' : 'darkknight';
+      return r < 0.2 ? 'skeleton' : r < 0.55 ? 'orc' : 'darkknight';
+    }
+
+    spawnEnemy(type, hpScale = 1.0, customX = null, customY = null) {
+      const def = DATA.ENEMIES[type];
+      const angle = Math.random() * Math.PI * 2;
+      const dist = Math.max(this.viewW, this.viewH) * 0.56 + 60;
+      const x = customX !== null ? customX : this.player.x + Math.cos(angle) * dist;
+      const y = customY !== null ? customY : this.player.y + Math.sin(angle) * dist;
+
+      const hp = Math.round(def.hp * hpScale);
+      const enemy = {
+        type,
+        name: def.name,
+        sprite: def.sprite,
+        x,
+        y,
+        hp,
+        maxHp: hp,
+        speed: def.speed,
+        damage: def.damage,
+        exp: def.exp,
+        radius: def.radius,
+        scale: def.scale,
+        isBoss: !!def.isBoss,
+        isElite: !!def.isElite,
+        isFinalBoss: !!def.isFinalBoss,
+        flipX: false,
+        flashTimer: 0,
+        animTimer: Math.random() * 0.3,
+        animFrame: 0,
+        vx: 0,
+        vy: 0,
+        freezeTimer: 0,
+        burnTimer: 0,
+        burnDps: 0,
+        burnTick: 0,
+        attackTimer: 2.5,
+      };
+      this.enemies.push(enemy);
+      return enemy;
+    }
+
+    spawnRing(type, count, radius) {
+      const hpScale = 1 + (this.elapsed / 60) * 0.18;
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2;
+        this.spawnEnemy(type, hpScale, this.player.x + Math.cos(a) * radius, this.player.y + Math.sin(a) * radius);
+      }
+    }
+
+    spawnPot() {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 260 + Math.random() * 480;
+      this.pots.push({
+        x: this.player.x + Math.cos(angle) * dist,
+        y: this.player.y + Math.sin(angle) * dist,
+        hp: 15,
+        radius: 16,
+      });
+    }
+
+    // --- ARCHER WEAPON FIRING LOGIC ---
+    updateWeapons(dt) {
+      const p = this.player;
+      const cdMult = this.getCooldownMult();
+
+      for (const id in p.weapons) {
+        const w = p.weapons[id];
+        w.cdTimer -= dt;
+        if (w.cdTimer <= 0) {
+          this.fireWeapon(id, w, cdMult);
+        }
+      }
+    }
+
+    fireWeapon(id, w, cdMult) {
+      const p = this.player;
+      const might = this.getMight();
+      const area = this.getAreaMult();
+      const projSpd = this.getProjSpeedMult();
+      const lv = w.level;
+
+      const nearest = this.findNearestEnemies(5);
+      const aimTarget = nearest[0];
+      const baseAng = aimTarget
+        ? Math.atan2(aimTarget.y - p.y, aimTarget.x - p.x)
+        : Math.atan2(p.facingY, p.facingX);
+
+      if (id === 'multi_shot') {
+        const baseCd = w.evolved ? 0.34 : Math.max(0.52, 0.92 - lv * 0.05);
+        w.cdTimer = baseCd * cdMult;
+        const count = w.evolved ? 11 : lv;
+        const dmg = (w.evolved ? 28 : 16 + lv * 4) * might;
+        const pierce = w.evolved ? 4 : lv >= 3 ? 2 : 1;
+        const spread = w.evolved ? 0.11 : 0.13;
+
+        RS.audio.playBow();
+        for (let i = 0; i < count; i++) {
+          const ang = baseAng + (i - (count - 1) / 2) * spread;
+          this.projectiles.push({
+            kind: w.evolved ? 'thousand_arrow' : 'multi_arrow',
+            x: p.x,
+            y: p.y,
+            vx: Math.cos(ang) * (w.evolved ? 640 : 520) * projSpd,
+            vy: Math.sin(ang) * (w.evolved ? 640 : 520) * projSpd,
+            angle: ang,
+            damage: dmg,
+            radius: 7,
+            pierce,
+            life: 1.35,
+            hitIds: new Set(),
+            color: w.evolved ? '#4ee8ff' : '#ffd93b',
+          });
+        }
+      } else if (id === 'ice_arrow') {
+        const baseCd = w.evolved ? 0.65 : Math.max(0.85, 1.45 - lv * 0.08);
+        w.cdTimer = baseCd * cdMult;
+        const count = w.evolved ? 5 : lv >= 6 ? 4 : lv >= 4 ? 3 : lv >= 2 ? 2 : 1;
+        const dmg = (w.evolved ? 46 : 18 + lv * 6) * might;
+        const freezeDur = w.evolved ? 3.5 : 2.0 + lv * 0.2;
+        const splashR = (w.evolved ? 82 : lv >= 3 ? 46 + lv * 4 : 0) * area;
+        const pierce = w.evolved ? 5 : lv >= 6 ? 2 : 1;
+
+        RS.audio.playBow();
+        for (let i = 0; i < count; i++) {
+          const t = nearest[i % Math.max(1, nearest.length)];
+          const ang = t
+            ? Math.atan2(t.y - p.y, t.x - p.x) + (i > 0 && nearest.length === 1 ? (i - 1) * 0.2 : 0)
+            : baseAng + (i - (count - 1) / 2) * 0.2;
+          this.projectiles.push({
+            kind: w.evolved ? 'blizzard_arrow' : 'ice_arrow',
+            x: p.x,
+            y: p.y,
+            vx: Math.cos(ang) * 480 * projSpd,
+            vy: Math.sin(ang) * 480 * projSpd,
+            angle: ang,
+            damage: dmg,
+            freezeDur,
+            splashRadius: splashR,
+            radius: w.evolved ? 11 : 8,
+            pierce,
+            life: 1.5,
+            hitIds: new Set(),
+            color: '#4ee8ff',
+          });
+        }
+      } else if (id === 'fire_arrow') {
+        const baseCd = w.evolved ? 0.72 : Math.max(0.95, 1.6 - lv * 0.085);
+        w.cdTimer = baseCd * cdMult;
+        const count = w.evolved ? 4 : lv >= 7 ? 4 : lv >= 5 ? 3 : lv >= 2 ? 2 : 1;
+        const dmg = (w.evolved ? 62 : 22 + lv * 7) * might;
+        const boomR = (w.evolved ? 96 : 52 + lv * 6) * area;
+        const burnDps = (w.evolved ? 26 : 8 + lv * 3) * might;
+
+        RS.audio.playFireball();
+        for (let i = 0; i < count; i++) {
+          const t = nearest[i % Math.max(1, nearest.length)];
+          const ang = t
+            ? Math.atan2(t.y - p.y, t.x - p.x) + (i > 0 && nearest.length === 1 ? (i - 1) * 0.22 : 0)
+            : baseAng + (i - (count - 1) / 2) * 0.22;
+          this.projectiles.push({
+            kind: w.evolved ? 'phoenix_arrow' : 'fire_arrow',
+            x: p.x,
+            y: p.y,
+            vx: Math.cos(ang) * (w.evolved ? 520 : 450) * projSpd,
+            vy: Math.sin(ang) * (w.evolved ? 520 : 450) * projSpd,
+            angle: ang,
+            damage: dmg,
+            boomRadius: boomR,
+            burnDps,
+            radius: w.evolved ? 12 : 9,
+            pierce: w.evolved ? 4 : 1,
+            life: 1.5,
+            hitIds: new Set(),
+            color: w.evolved ? '#ff3b3b' : '#ff8826',
+          });
+        }
+      } else if (id === 'lightning_arrow') {
+        const baseCd = w.evolved ? 0.62 : Math.max(0.85, 1.45 - lv * 0.08);
+        w.cdTimer = baseCd * cdMult;
+        const count = w.evolved ? 4 : lv >= 6 ? 3 : lv >= 3 ? 2 : 1;
+        const dmg = (w.evolved ? 52 : 20 + lv * 6) * might;
+        const chains = w.evolved ? 6 : Math.min(5, 2 + Math.floor(lv * 0.6));
+        const chainRange = (w.evolved ? 220 : 145 + lv * 10) * area;
+
+        RS.audio.playThunder();
+        for (let i = 0; i < count; i++) {
+          const t = nearest[i % Math.max(1, nearest.length)];
+          const ang = t
+            ? Math.atan2(t.y - p.y, t.x - p.x) + (i > 0 && nearest.length === 1 ? (i - 1) * 0.2 : 0)
+            : baseAng + (i - (count - 1) / 2) * 0.2;
+          this.projectiles.push({
+            kind: w.evolved ? 'tempest_arrow' : 'elec_arrow',
+            x: p.x,
+            y: p.y,
+            vx: Math.cos(ang) * 580 * projSpd,
+            vy: Math.sin(ang) * 580 * projSpd,
+            angle: ang,
+            damage: dmg,
+            chains,
+            chainRange,
+            radius: 8,
+            pierce: 1,
+            life: 1.35,
+            hitIds: new Set(),
+            color: w.evolved ? '#66f0ff' : '#ffe44d',
+          });
+        }
+      } else if (id === 'pierce_shot') {
+        const baseCd = w.evolved ? 0.75 : Math.max(0.95, 1.65 - lv * 0.09);
+        w.cdTimer = baseCd * cdMult;
+        const count = w.evolved ? 3 : lv >= 6 ? 3 : lv >= 3 ? 2 : 1;
+        const dmg = (w.evolved ? 95 : 32 + lv * 10) * might;
+        const pierce = w.evolved ? 99 : 5 + lv * 2;
+        const rad = (w.evolved ? 18 : 10 + lv * 0.8) * area;
+
+        RS.audio.playBow();
+        if (w.evolved) this.triggerShake(0.12, 4);
+        for (let i = 0; i < count; i++) {
+          const ang = baseAng + (i - (count - 1) / 2) * 0.14;
+          this.projectiles.push({
+            kind: w.evolved ? 'railgun_arrow' : 'pierce_arrow',
+            x: p.x,
+            y: p.y,
+            vx: Math.cos(ang) * (w.evolved ? 820 : 680) * projSpd,
+            vy: Math.sin(ang) * (w.evolved ? 820 : 680) * projSpd,
+            angle: ang,
+            damage: dmg,
+            bonusCrit: w.evolved ? 0.45 : 0.22,
+            radius: rad,
+            pierce,
+            life: 1.25,
+            hitIds: new Set(),
+            color: w.evolved ? '#8ef5ff' : '#8df556',
+          });
+        }
+      } else if (id === 'arrow_rain') {
+        const baseCd = w.evolved ? 1.55 : Math.max(1.85, 3.0 - lv * 0.14);
+        w.cdTimer = baseCd * cdMult;
+        const zones = w.evolved ? 5 : lv >= 7 ? 4 : lv >= 5 ? 3 : lv >= 2 ? 2 : 1;
+        const dmg = (w.evolved ? 42 : 16 + lv * 5) * might;
+        const rad = (w.evolved ? 112 : 68 + lv * 6) * area;
+
+        const visible = this.enemies.filter(
+          (e) => Math.abs(e.x - p.x) < this.viewW * 0.5 && Math.abs(e.y - p.y) < this.viewH * 0.5
+        );
+        RS.audio.playBow();
+        for (let i = 0; i < zones; i++) {
+          let tx, ty;
+          if (visible.length > 0) {
+            const pick = visible[Math.floor(Math.random() * visible.length)];
+            tx = pick.x + (Math.random() - 0.5) * 30;
+            ty = pick.y + (Math.random() - 0.5) * 30;
+          } else {
+            const a = Math.random() * Math.PI * 2;
+            tx = p.x + Math.cos(a) * 140;
+            ty = p.y + Math.sin(a) * 140;
+          }
+          this.arrowRains.push({
+            x: tx,
+            y: ty,
+            radius: rad,
+            damage: dmg,
+            evolved: w.evolved,
+            life: w.evolved ? 1.8 : 1.35,
+            maxLife: w.evolved ? 1.8 : 1.35,
+            tickTimer: 0,
+            drops: [],
+          });
+        }
+      }
+    }
+
+    triggerChainLightning(startEnemy, damage, maxJumps, range, evolved) {
+      const hit = new Set([startEnemy]);
+      let curr = startEnemy;
+      for (let j = 0; j < maxJumps; j++) {
+        let next = null;
+        let bestD = range * range;
+        for (let i = 0; i < this.enemies.length; i++) {
+          const cand = this.enemies[i];
+          if (hit.has(cand) || cand.hp <= 0) continue;
+          const d2 = (cand.x - curr.x) ** 2 + (cand.y - curr.y) ** 2;
+          if (d2 < bestD) {
+            bestD = d2;
+            next = cand;
+          }
+        }
+        if (!next) break;
+        hit.add(next);
+        this.chainArcs.push({
+          x1: curr.x,
+          y1: curr.y,
+          x2: next.x,
+          y2: next.y,
+          life: 0.22,
+          maxLife: 0.22,
+          color: evolved ? '#4ee8ff' : '#ffe44d',
+        });
+        this.damageEnemy(next, damage * 0.82, 40, curr.x, curr.y);
+        curr = next;
+      }
+    }
+
+    findNearestEnemies(limit) {
+      const p = this.player;
+      const list = this.enemies
+        .map((e) => ({ e, d: (e.x - p.x) ** 2 + (e.y - p.y) ** 2 }))
+        .filter((item) => item.d < 620 * 620);
+      list.sort((a, b) => a.d - b.d);
+      return list.slice(0, limit).map((item) => item.e);
+    }
+
+    damageArea(cx, cy, radius, damage, knockback = 80) {
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const e = this.enemies[i];
+        if (Math.hypot(e.x - cx, e.y - cy) <= radius + e.radius) {
+          this.damageEnemy(e, damage, knockback, cx, cy);
+        }
+      }
+      for (let i = this.pots.length - 1; i >= 0; i--) {
+        const pot = this.pots[i];
+        if (Math.hypot(pot.x - cx, pot.y - cy) <= radius + pot.radius) {
+          this.breakPot(i);
+        }
+      }
+    }
+
+    damageEnemy(e, rawDamage, knockback = 70, srcX = null, srcY = null) {
+      if (e.hp <= 0) return;
+      const isCrit = Math.random() < this.getCritChance();
+      const dmg = Math.max(1, Math.round(rawDamage * (isCrit ? 1.8 : 1) * (0.92 + Math.random() * 0.16)));
+
+      e.hp -= dmg;
+      e.flashTimer = 0.1;
+
+      // Lifesteal (Permanent upgrade + Equipment affixes)
+      const ls = this.getLifesteal();
+      if (ls > 0 && this.player.hp < this.player.maxHp) {
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + dmg * (ls / 100));
+      }
+
+      if (isCrit) RS.audio.playCrit();
+      else RS.audio.playHit();
+
+      // Knockback (bosses resist most knockback)
+      const kbFactor = e.isBoss ? 0.12 : 1.0;
+      const fx = srcX !== null ? srcX : this.player.x;
+      const fy = srcY !== null ? srcY : this.player.y;
+      const ang = Math.atan2(e.y - fy, e.x - fx);
+      e.vx += Math.cos(ang) * knockback * kbFactor;
+      e.vy += Math.sin(ang) * knockback * kbFactor;
+
+      // Floating damage number
+      if (this.damageTexts.length < 90) {
+        this.damageTexts.push({
+          x: e.x + (Math.random() - 0.5) * 14,
+          y: e.y - e.radius,
+          text: isCrit ? `${dmg}!` : `${dmg}`,
+          color: isCrit ? '#ffd93b' : '#ffffff',
+          scale: isCrit ? 1.3 : 1.0,
+          life: 0.55,
+          vy: -42,
+        });
+      }
+
+      if (e.hp <= 0) {
+        this.killEnemy(e);
+      }
+    }
+
+    killEnemy(e) {
+      const idx = this.enemies.indexOf(e);
+      if (idx !== -1) this.enemies.splice(idx, 1);
+      this.kills++;
+      RS.audio.playEnemyDie();
+
+      // Death pixel burst particles
+      const col = e.isFinalBoss ? '#ff3b3b' : e.isBoss ? '#ffd93b' : '#ffffff';
+      const pCount = e.isBoss ? 24 : 6;
+      for (let i = 0; i < pCount; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 40 + Math.random() * (e.isBoss ? 180 : 90);
+        this.particles.push({
+          x: e.x,
+          y: e.y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          size: e.isBoss ? 6 : 4,
+          color: col,
+          life: 0.35 + Math.random() * 0.25,
+        });
+      }
+
+      if (e.isFinalBoss) {
+        this.finalBoss = null;
+        this.triggerVictory();
+        return;
+      }
+
+      if (e.isElite) {
+        // Grant EXP immediately + Drop Treasure Chest + Magnet (absorbs all loot/gold) + 2 Rare/Legendary gear!
+        this.gainExp(e.exp);
+        RS.audio.playGem();
+        this.pickups.push({ kind: 'chest', x: e.x, y: e.y, radius: 20, bob: 0 });
+        this.pickups.push({ kind: 'magnet', x: e.x, y: e.y - 32, radius: 18, bob: 0 });
+        this.spawnLootDrop(e.x - 32, e.y + 12, 'rare');
+        this.spawnLootDrop(e.x + 32, e.y + 12, Math.random() < 0.45 ? 'legendary' : 'rare');
+        this.triggerShake(0.3, 7);
+        this.showBanner('✨ 보스 처치! 보물상자 · 자석 · 희귀 장비 드랍!');
+      } else {
+        // Grant EXP immediately on kill (no need to run around picking up gems!)
+        this.gainExp(e.exp);
+        RS.audio.playGem();
+        // Small chance for coin
+        if (Math.random() < 0.08) {
+          this.pickups.push({ kind: 'coin', x: e.x + 8, y: e.y, value: 3, radius: 14, bob: 0 });
+        }
+        // Diablo-style gear drop (guaranteed early sample on 4th kill, then 4.5% chance)
+        if ((!this.firstLootDropped && this.kills >= 4) || Math.random() < 0.045) {
+          const minRar = !this.firstLootDropped ? 'magic' : null;
+          this.firstLootDropped = true;
+          this.spawnLootDrop(e.x, e.y - 6, minRar);
+        }
+      }
+    }
+
+    spawnLootDrop(x, y, forcedMinRarity = null) {
+      if (this.lootDrops.length > 24) this.lootDrops.shift();
+      const item = RS.loot.generate(this.elapsed / 60, forcedMinRarity);
+      this.lootDrops.push({ x, y, item, bob: Math.random() * 6, radius: 20 });
+      RS.audio.playLootDrop(item.rarity);
+      if (item.rarity === 'legendary') {
+        this.showBanner(`★ 전설 아이템 드랍! [${item.name}] ★`);
+      }
+    }
+
+    breakPot(index) {
+      const pot = this.pots[index];
+      this.pots.splice(index, 1);
+      RS.audio.playEnemyDie();
+      for (let i = 0; i < 6; i++) {
+        const a = Math.random() * Math.PI * 2;
+        this.particles.push({
+          x: pot.x, y: pot.y,
+          vx: Math.cos(a) * 80, vy: Math.sin(a) * 80,
+          size: 4, color: '#b87442', life: 0.3,
+        });
+      }
+      const r = Math.random();
+      if (r < 0.25) {
+        this.pickups.push({ kind: 'meat', x: pot.x, y: pot.y, radius: 16, bob: 0 });
+      } else if (r < 0.42) {
+        this.pickups.push({ kind: 'magnet', x: pot.x, y: pot.y, radius: 16, bob: 0 });
+      } else if (r < 0.54) {
+        this.pickups.push({ kind: 'bomb', x: pot.x, y: pot.y, radius: 16, bob: 0 });
+      } else if (r < 0.72) {
+        this.spawnLootDrop(pot.x, pot.y);
+      } else {
+        this.pickups.push({ kind: 'coin', x: pot.x, y: pot.y, value: 10, radius: 15, bob: 0 });
+      }
+    }
+
+    // --- UPDATE PROJECTILES ---
+    updateProjectiles(dt) {
+      const p = this.player;
+      for (let i = this.projectiles.length - 1; i >= 0; i--) {
+        const pr = this.projectiles[i];
+        pr.life -= dt;
+        if (pr.life <= 0) {
+          this.projectiles.splice(i, 1);
+          continue;
+        }
+
+        if (pr.kind === 'axe' || pr.kind === 'cyclone') {
+          pr.age += dt;
+          pr.spin += 14 * dt;
+          if (pr.age > pr.returnTime) {
+            const ang = Math.atan2(p.y - pr.y, p.x - pr.x);
+            pr.vx += Math.cos(ang) * 900 * dt;
+            pr.vy += Math.sin(ang) * 900 * dt;
+          }
+        }
+
+        pr.x += pr.vx * dt;
+        pr.y += pr.vy * dt;
+
+        // Pot collisions
+        for (let k = this.pots.length - 1; k >= 0; k--) {
+          const pot = this.pots[k];
+          if (Math.hypot(pot.x - pr.x, pot.y - pr.y) < pot.radius + pr.radius) {
+            this.breakPot(k);
+          }
+        }
+
+        // Enemy collisions
+        let destroyed = false;
+        for (let j = this.enemies.length - 1; j >= 0; j--) {
+          const e = this.enemies[j];
+          if (Math.hypot(e.x - pr.x, e.y - pr.y) <= e.radius + pr.radius) {
+            if (pr.hitIds.has(e)) continue;
+            pr.hitIds.add(e);
+
+            if (pr.kind === 'fire_arrow' || pr.kind === 'phoenix_arrow') {
+              this.explosions.push({
+                x: pr.x, y: pr.y,
+                radius: pr.boomRadius,
+                life: 0.26, maxLife: 0.26,
+                color: pr.kind === 'phoenix_arrow' ? '#ff3b3b' : '#ff8826',
+              });
+              // Burn + AoE explosion
+              for (let k = this.enemies.length - 1; k >= 0; k--) {
+                const target = this.enemies[k];
+                if (Math.hypot(target.x - pr.x, target.y - pr.y) <= pr.boomRadius + target.radius) {
+                  target.burnTimer = 3.0;
+                  target.burnDps = Math.max(target.burnDps || 0, pr.burnDps);
+                  this.damageEnemy(target, pr.damage, 100, pr.x, pr.y);
+                }
+              }
+              for (let k = this.pots.length - 1; k >= 0; k--) {
+                const pot = this.pots[k];
+                if (Math.hypot(pot.x - pr.x, pot.y - pr.y) <= pr.boomRadius + pot.radius) {
+                  this.breakPot(k);
+                }
+              }
+              if (pr.kind === 'phoenix_arrow') this.triggerShake(0.1, 3);
+            } else if (pr.kind === 'ice_arrow' || pr.kind === 'blizzard_arrow') {
+              e.freezeTimer = Math.max(e.freezeTimer || 0, pr.freezeDur);
+              this.damageEnemy(e, pr.damage, 75, pr.x, pr.y);
+              if (pr.splashRadius > 0) {
+                this.explosions.push({
+                  x: pr.x, y: pr.y,
+                  radius: pr.splashRadius,
+                  life: 0.24, maxLife: 0.24,
+                  color: '#4ee8ff',
+                });
+                for (let k = this.enemies.length - 1; k >= 0; k--) {
+                  const target = this.enemies[k];
+                  if (target !== e && Math.hypot(target.x - pr.x, target.y - pr.y) <= pr.splashRadius + target.radius) {
+                    target.freezeTimer = Math.max(target.freezeTimer || 0, pr.freezeDur);
+                    this.damageEnemy(target, pr.damage * 0.65, 50, pr.x, pr.y);
+                  }
+                }
+              }
+            } else if (pr.kind === 'elec_arrow' || pr.kind === 'tempest_arrow') {
+              this.damageEnemy(e, pr.damage, 70, pr.x, pr.y);
+              this.triggerChainLightning(e, pr.damage, pr.chains, pr.chainRange, pr.kind === 'tempest_arrow');
+            } else {
+              // Multi-shot / Pierce-shot
+              const extraCrit = pr.bonusCrit && Math.random() < pr.bonusCrit ? 1.5 : 1.0;
+              const kb = (pr.kind === 'pierce_arrow' || pr.kind === 'railgun_arrow') ? 130 : 75;
+              this.damageEnemy(e, pr.damage * extraCrit, kb, pr.x, pr.y);
+            }
+
+            pr.pierce--;
+            if (pr.pierce <= 0) {
+              destroyed = true;
+              break;
+            }
+          }
+        }
+        if (destroyed) this.projectiles.splice(i, 1);
+      }
+    }
+
+    // --- UPDATE ENEMIES ---
+    updateEnemies(dt) {
+      const p = this.player;
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const e = this.enemies[i];
+        if (e.flashTimer > 0) e.flashTimer -= dt;
+        if (e.freezeTimer > 0) e.freezeTimer = Math.max(0, e.freezeTimer - dt);
+
+        // Burn DoT from Fire Arrow
+        if (e.burnTimer > 0) {
+          e.burnTimer -= dt;
+          e.burnTick += dt;
+          if (e.burnTick >= 0.5) {
+            e.burnTick = 0;
+            this.damageEnemy(e, e.burnDps * 0.5, 0, e.x, e.y);
+            if (e.hp <= 0) continue;
+          }
+        }
+
+        e.animTimer += dt;
+        if (e.animTimer >= 0.22) {
+          e.animTimer = 0;
+          e.animFrame = 1 - e.animFrame;
+        }
+
+        const dx = p.x - e.x;
+        const dy = p.y - e.y;
+        const dist = Math.hypot(dx, dy) || 1;
+
+        // Despawn non-boss enemies if way too far
+        if (!e.isBoss && dist > 1300) {
+          const a = Math.random() * Math.PI * 2;
+          const r = Math.max(this.viewW, this.viewH) * 0.58 + 50;
+          e.x = p.x + Math.cos(a) * r;
+          e.y = p.y + Math.sin(a) * r;
+          continue;
+        }
+
+        const slowMult = e.freezeTimer > 0 ? (e.isBoss ? 0.72 : 0.45) : 1.0;
+        e.x += (dx / dist) * e.speed * slowMult * dt + e.vx * dt;
+        e.y += (dy / dist) * e.speed * slowMult * dt + e.vy * dt;
+        e.vx *= Math.pow(0.04, dt);
+        e.vy *= Math.pow(0.04, dt);
+        e.flipX = dx < 0;
+
+        // Soft separation from a neighbor to avoid complete stacking
+        if (i + 1 < this.enemies.length) {
+          const other = this.enemies[i + 1];
+          const sx = e.x - other.x;
+          const sy = e.y - other.y;
+          const sd = Math.hypot(sx, sy);
+          const minD = (e.radius + other.radius) * 0.65;
+          if (sd > 0 && sd < minD) {
+            const push = (minD - sd) * 0.4;
+            e.x += (sx / sd) * push;
+            e.y += (sy / sd) * push;
+          }
+        }
+
+        // Final Boss Dragon Firebreath Attack!
+        if (e.isFinalBoss) {
+          e.attackTimer -= dt;
+          if (e.attackTimer <= 0) {
+            e.attackTimer = 2.6;
+            const baseAng = Math.atan2(dy, dx);
+            RS.audio.playFireball();
+            for (let b = -3; b <= 3; b++) {
+              const ang = baseAng + b * 0.28;
+              this.enemyBullets.push({
+                x: e.x, y: e.y,
+                vx: Math.cos(ang) * 210,
+                vy: Math.sin(ang) * 210,
+                radius: 10,
+                damage: 22,
+                life: 3.5,
+              });
+            }
+          }
+        }
+
+        // Player contact damage
+        if (dist < e.radius + p.radius - 4) {
+          this.hurtPlayer(e.damage);
+        }
+      }
+    }
+
+    updateEnemyBullets(dt) {
+      const p = this.player;
+      for (let i = this.enemyBullets.length - 1; i >= 0; i--) {
+        const b = this.enemyBullets[i];
+        b.life -= dt;
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        if (b.life <= 0) {
+          this.enemyBullets.splice(i, 1);
+          continue;
+        }
+        if (Math.hypot(b.x - p.x, b.y - p.y) < b.radius + p.radius - 2) {
+          this.hurtPlayer(b.damage);
+          this.enemyBullets.splice(i, 1);
+        }
+      }
+    }
+
+    hurtPlayer(amount) {
+      const p = this.player;
+      if (p.invuln > 0) return;
+      const dmg = Math.max(1, Math.round(amount - this.getArmor()));
+      p.hp -= dmg;
+      p.invuln = 0.42;
+      p.flashTimer = 0.16;
+      RS.audio.playPlayerHurt();
+      this.triggerShake(0.2, 6);
+
+      this.damageTexts.push({
+        x: p.x, y: p.y - 22,
+        text: `-${dmg}`,
+        color: '#ff4444',
+        scale: 1.2,
+        life: 0.6,
+        vy: -36,
+      });
+
+      if (p.hp <= 0) {
+        p.hp = 0;
+        this.triggerGameOver();
+      }
+    }
+
+    // --- GEMS & PICKUPS ---
+    updateGemsAndPickups(dt) {
+      const p = this.player;
+      const magR = this.getMagnetRadius();
+
+      // Cap gems for performance by merging oldest
+      if (this.gems.length > 260) {
+        const removed = this.gems.splice(0, 40);
+        const total = removed.reduce((s, g) => s + g.value, 0);
+        this.gems[0].value += total;
+        this.gems[0].sprite = 'gem_red';
+      }
+
+      for (let i = this.gems.length - 1; i >= 0; i--) {
+        const g = this.gems[i];
+        const dx = p.x - g.x;
+        const dy = p.y - g.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist < magR) g.magnetized = true;
+        if (g.magnetized) {
+          const pullSpd = 460;
+          g.x += (dx / (dist || 1)) * pullSpd * dt;
+          g.y += (dy / (dist || 1)) * pullSpd * dt;
+        }
+
+        if (dist < 22) {
+          this.gems.splice(i, 1);
+          this.gainExp(g.value);
+          RS.audio.playGem();
+        }
+      }
+
+      for (let i = this.pickups.length - 1; i >= 0; i--) {
+        const pk = this.pickups[i];
+        pk.bob += dt * 4;
+        const dist = Math.hypot(p.x - pk.x, p.y - pk.y);
+
+        if (pk.kind === 'coin' && (pk.magnetized || dist < magR)) {
+          pk.x += ((p.x - pk.x) / (dist || 1)) * 520 * dt;
+          pk.y += ((p.y - pk.y) / (dist || 1)) * 520 * dt;
+        }
+
+        if (dist < pk.radius + p.radius + 6) {
+          this.pickups.splice(i, 1);
+          if (pk.kind === 'meat') {
+            p.hp = Math.min(p.maxHp, p.hp + 40);
+            RS.audio.playHeal();
+            this.damageTexts.push({ x: p.x, y: p.y - 24, text: '+40 HP', color: '#47ff6b', scale: 1.2, life: 0.7, vy: -35 });
+          } else if (pk.kind === 'coin') {
+            const val = Math.round((pk.value || 5) * this.getGreedMult());
+            this.runGold += val;
+            RS.audio.playCoin();
+            this.damageTexts.push({ x: p.x, y: p.y - 24, text: `+${val}G`, color: '#ffd93b', scale: 1.1, life: 0.6, vy: -35 });
+          } else if (pk.kind === 'magnet') {
+            RS.audio.playMagnet();
+            this.gems.forEach((g) => (g.magnetized = true));
+            this.pickups.forEach((item) => { if (item.kind === 'coin') item.magnetized = true; });
+            this.lootDrops.forEach((d) => (d.magnetized = true));
+            this.showBanner('🧲 필드 골드 & 장비 전체 흡수!');
+          } else if (pk.kind === 'bomb') {
+            RS.audio.playBomb();
+            this.screenFlash = 1.0;
+            this.screenFlashColor = '#fff2a6';
+            this.triggerShake(0.45, 11);
+            this.showBanner('💥 화면 전체 대폭발!');
+            for (let eIdx = this.enemies.length - 1; eIdx >= 0; eIdx--) {
+              const e = this.enemies[eIdx];
+              if (Math.hypot(e.x - p.x, e.y - p.y) < Math.max(this.viewW, this.viewH) * 0.7) {
+                this.damageEnemy(e, e.isBoss ? 300 : 9999, 0);
+              }
+            }
+          } else if (pk.kind === 'chest') {
+            this.openBossChest();
+            break;
+          }
+        }
+      }
+
+      // Diablo-style Loot Drops on ground
+      for (let i = this.lootDrops.length - 1; i >= 0; i--) {
+        const drop = this.lootDrops[i];
+        drop.bob += dt * 4.5;
+        const dist = Math.hypot(p.x - drop.x, p.y - drop.y);
+        if (drop.magnetized && p.inventory.length < 20) {
+          drop.x += ((p.x - drop.x) / (dist || 1)) * 540 * dt;
+          drop.y += ((p.y - drop.y) / (dist || 1)) * 540 * dt;
+        }
+        if (dist < drop.radius + p.radius + 10) {
+          const autoSell = RS.save.data.autoSell || {};
+          if (drop.item.rarity !== 'legendary' && autoSell[drop.item.rarity]) {
+            this.lootDrops.splice(i, 1);
+            const goldGain = Math.round(drop.item.sellGold * this.getGreedMult());
+            this.runGold += goldGain;
+            RS.audio.playCoin();
+            this.damageTexts.push({
+              x: p.x,
+              y: p.y - 34,
+              text: `+${goldGain}G (자동판매)`,
+              color: '#ffd93b',
+              scale: 1.05,
+              life: 0.9,
+              vy: -30,
+            });
+            if (this.callbacks.onLootAutoSell) this.callbacks.onLootAutoSell(drop.item, goldGain);
+          } else if (p.inventory.length < 20) {
+            this.lootDrops.splice(i, 1);
+            p.inventory.push(drop.item);
+            RS.audio.playEquip();
+            this.damageTexts.push({
+              x: p.x,
+              y: p.y - 34,
+              text: `[${drop.item.rarityLabel}] ${drop.item.name}`,
+              color: drop.item.color,
+              scale: 1.15,
+              life: 1.1,
+              vy: -28,
+            });
+            if (this.callbacks.onLootPickup) this.callbacks.onLootPickup(drop.item);
+          } else if (!drop.fullWarned) {
+            drop.fullWarned = true;
+            this.showBanner('🎒 가방이 가득 찼습니다! (I키로 정리하세요)');
+          }
+        }
+      }
+    }
+
+    gainExp(val) {
+      const p = this.player;
+      p.exp += val * (p.expMult || 1);
+      let leveled = 0;
+      while (p.exp >= p.expNext) {
+        p.exp -= p.expNext;
+        p.level++;
+        p.skillPoints += 1;
+        p.statPoints += 3;
+        leveled++;
+        p.expNext = Math.floor(12 + p.level * 9 + Math.pow(p.level, 1.38) * 2.5);
+      }
+      if (leveled > 0) {
+        RS.audio.playLevelUp();
+        this.damageTexts.push({
+          x: p.x,
+          y: p.y - 38,
+          text: `LEVEL UP! LV.${p.level} (+${leveled}스킬 / +${leveled * 3}스탯)`,
+          color: '#ffd93b',
+          scale: 1.25,
+          life: 1.25,
+          vy: -26,
+        });
+      }
+    }
+
+    triggerLevelUp() {
+      const p = this.player;
+      p.exp -= p.expNext;
+      p.level++;
+      p.statPoints += 3;
+      p.expNext = Math.floor(12 + p.level * 9 + Math.pow(p.level, 1.38) * 2.5);
+      this.openLevelUpChoices();
+    }
+
+    openLevelUpChoices() {
+      this.levelUpOpen = true;
+      const shouldPause = RS.save.data.pauseOnLevelUp !== false;
+      if (shouldPause) {
+        this.state = 'levelup';
+      }
+      RS.audio.playLevelUp();
+      const choices = this.getLevelUpChoices();
+      if (this.callbacks.onLevelUp) {
+        this.callbacks.onLevelUp(choices, this.player.level, !shouldPause);
+      }
+    }
+
+    updateEffects(dt) {
+      for (let i = this.slashes.length - 1; i >= 0; i--) {
+        this.slashes[i].life -= dt;
+        if (this.slashes[i].life <= 0) this.slashes.splice(i, 1);
+      }
+      for (let i = this.lightnings.length - 1; i >= 0; i--) {
+        this.lightnings[i].life -= dt;
+        if (this.lightnings[i].life <= 0) this.lightnings.splice(i, 1);
+      }
+      for (let i = this.chainArcs.length - 1; i >= 0; i--) {
+        this.chainArcs[i].life -= dt;
+        if (this.chainArcs[i].life <= 0) this.chainArcs.splice(i, 1);
+      }
+      for (let i = this.arrowRains.length - 1; i >= 0; i--) {
+        const rain = this.arrowRains[i];
+        rain.life -= dt;
+        rain.tickTimer -= dt;
+        if (rain.tickTimer <= 0) {
+          rain.tickTimer = rain.evolved ? 0.2 : 0.26;
+          this.damageArea(rain.x, rain.y, rain.radius, rain.damage, 35);
+          if (rain.evolved && this.player.hp < this.player.maxHp) {
+            this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
+          }
+          // Spawn visual falling arrow streaks
+          for (let k = 0; k < (rain.evolved ? 5 : 3); k++) {
+            const a = Math.random() * Math.PI * 2;
+            const r = Math.random() * rain.radius;
+            rain.drops.push({
+              x: rain.x + Math.cos(a) * r,
+              y: rain.y + Math.sin(a) * r,
+              life: 0.22,
+            });
+          }
+        }
+        for (let d = rain.drops.length - 1; d >= 0; d--) {
+          rain.drops[d].life -= dt;
+          if (rain.drops[d].life <= 0) rain.drops.splice(d, 1);
+        }
+        if (rain.life <= 0) this.arrowRains.splice(i, 1);
+      }
+      for (let i = this.explosions.length - 1; i >= 0; i--) {
+        this.explosions[i].life -= dt;
+        if (this.explosions[i].life <= 0) this.explosions.splice(i, 1);
+      }
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const pt = this.particles[i];
+        pt.life -= dt;
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        if (pt.life <= 0) this.particles.splice(i, 1);
+      }
+      for (let i = this.damageTexts.length - 1; i >= 0; i--) {
+        const t = this.damageTexts[i];
+        t.life -= dt;
+        t.y += t.vy * dt;
+        if (t.life <= 0) this.damageTexts.splice(i, 1);
+      }
+    }
+
+    triggerShake(duration, mag) {
+      this.shakeTime = Math.max(this.shakeTime, duration);
+      this.shakeMag = Math.max(this.shakeMag, mag);
+    }
+
+    showBanner(text) {
+      this.bannerText = text;
+      this.bannerTimer = 3.2;
+    }
+
+    finalizeRun(isVictory) {
+      const bonus = isVictory ? 250 : Math.floor(this.elapsed * 0.25);
+      const totalGold = Math.round((this.runGold + bonus) * this.player.greedMult);
+      RS.save.addGold(totalGold);
+      if (this.elapsed > RS.save.data.bestTime) RS.save.data.bestTime = Math.floor(this.elapsed);
+      if (this.kills > RS.save.data.bestKills) RS.save.data.bestKills = this.kills;
+      if (isVictory) RS.save.data.clears++;
+      RS.save.persist();
+      return {
+        victory: isVictory,
+        time: this.elapsed,
+        kills: this.kills,
+        level: this.player.level,
+        gold: totalGold,
+        charName: this.player.charDef.name,
+      };
+    }
+
+    triggerGameOver() {
+      this.state = 'gameover';
+      RS.audio.stopBgm();
+      RS.audio.playGameOver();
+      const summary = this.finalizeRun(false);
+      if (this.callbacks.onRunEnd) this.callbacks.onRunEnd(summary);
+    }
+
+    triggerVictory() {
+      this.state = 'victory';
+      RS.audio.stopBgm();
+      RS.audio.playVictory();
+      const summary = this.finalizeRun(true);
+      if (this.callbacks.onRunEnd) this.callbacks.onRunEnd(summary);
+    }
+
+    // --- 2D PIXEL RENDERER ---
+    render() {
+      const ctx = this.ctx;
+      const p = this.player;
+      if (!p) return;
+
+      ctx.imageSmoothingEnabled = false;
+
+      let sx = 0;
+      let sy = 0;
+      if (this.shakeTime > 0) {
+        sx = (Math.random() - 0.5) * this.shakeMag * 2;
+        sy = (Math.random() - 0.5) * this.shakeMag * 2;
+      }
+
+      const camX = p.x - this.viewW / 2 + sx;
+      const camY = p.y - this.viewH / 2 + sy;
+
+      // 1. Tiled 8-bit Meadow Background
+      const tile = RS.sprites.groundTile;
+      const tw = tile.width;
+      const th = tile.height;
+      const startX = -((Math.floor(camX) % tw + tw) % tw);
+      const startY = -((Math.floor(camY) % th + th) % th);
+      for (let y = startY; y < this.viewH + th; y += th) {
+        for (let x = startX; x < this.viewW + tw; x += tw) {
+          ctx.drawImage(tile, x, y);
+        }
+      }
+
+      ctx.save();
+      ctx.translate(-Math.floor(camX), -Math.floor(camY));
+
+      // 2. Gems
+      for (let i = 0; i < this.gems.length; i++) {
+        const g = this.gems[i];
+        if (Math.abs(g.x - p.x) > this.viewW * 0.6 || Math.abs(g.y - p.y) > this.viewH * 0.6) continue;
+        const spr = RS.sprites.get(g.sprite);
+        if (spr) ctx.drawImage(spr, g.x - 10, g.y - 10, 20, 20);
+      }
+
+      // 3. Pickups & Pots
+      for (let i = 0; i < this.pots.length; i++) {
+        const pot = this.pots[i];
+        const spr = RS.sprites.get('pot');
+        if (spr) ctx.drawImage(spr, pot.x - 18, pot.y - 18, 36, 36);
+      }
+      for (let i = 0; i < this.pickups.length; i++) {
+        const pk = this.pickups[i];
+        const spr = RS.sprites.get(pk.kind);
+        const bobY = Math.sin(pk.bob) * 4;
+        const sz = pk.kind === 'chest' ? 40 : 28;
+        if (pk.kind === 'chest') {
+          ctx.fillStyle = 'rgba(255, 217, 59, 0.35)';
+          ctx.beginPath();
+          ctx.arc(pk.x, pk.y, 26 + Math.sin(pk.bob * 2) * 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (spr) ctx.drawImage(spr, pk.x - sz / 2, pk.y - sz / 2 + bobY, sz, sz);
+      }
+
+      // 3.5 Diablo-style Loot Drops with Rarity Beams & Ground Name Labels
+      for (let i = 0; i < this.lootDrops.length; i++) {
+        const drop = this.lootDrops[i];
+        const it = drop.item;
+        const bobY = Math.sin(drop.bob) * 4;
+
+        // Vertical light pillar for Magic / Rare / Legendary!
+        if (it.rarity !== 'common') {
+          const beamH = it.rarity === 'legendary' ? 140 : it.rarity === 'rare' ? 95 : 55;
+          const beamW = it.rarity === 'legendary' ? 20 : 12;
+          const grad = ctx.createLinearGradient(drop.x, drop.y, drop.x, drop.y - beamH);
+          grad.addColorStop(0, it.color);
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.save();
+          ctx.globalAlpha = it.rarity === 'legendary' ? 0.58 : 0.36;
+          ctx.fillStyle = grad;
+          ctx.fillRect(drop.x - beamW / 2, drop.y - beamH, beamW, beamH);
+          ctx.restore();
+        }
+
+        // Glow aura
+        ctx.save();
+        ctx.fillStyle = it.color;
+        ctx.globalAlpha = 0.25 + Math.sin(drop.bob * 1.5) * 0.1;
+        ctx.beginPath();
+        ctx.arc(drop.x, drop.y, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        const spr = RS.sprites.get(it.icon);
+        if (spr) ctx.drawImage(spr, drop.x - 15, drop.y - 15 + bobY, 30, 30);
+
+        // Ground Diablo-style item nameplate
+        ctx.save();
+        ctx.font = 'bold 11px "Malgun Gothic", sans-serif';
+        const label = `[${it.rarityLabel}] ${it.name}`;
+        const tw2 = ctx.measureText(label).width + 10;
+        ctx.fillStyle = 'rgba(12, 10, 20, 0.85)';
+        ctx.fillRect(drop.x - tw2 / 2, drop.y - 34 + bobY, tw2, 16);
+        ctx.strokeStyle = it.color;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(drop.x - tw2 / 2, drop.y - 34 + bobY, tw2, 16);
+        ctx.fillStyle = it.color;
+        ctx.textAlign = 'center';
+        ctx.fillText(label, drop.x, drop.y - 22 + bobY);
+        ctx.restore();
+      }
+
+      // 4. Enemies
+      for (let i = 0; i < this.enemies.length; i++) {
+        const e = this.enemies[i];
+        if (Math.abs(e.x - p.x) > this.viewW * 0.65 || Math.abs(e.y - p.y) > this.viewH * 0.65) continue;
+        const spr = RS.sprites.get(`${e.sprite}_${e.animFrame}`, e.flipX, e.flashTimer > 0);
+        if (spr) {
+          const w = spr.width * e.scale;
+          const h = spr.height * e.scale;
+          // Ground shadow
+          ctx.fillStyle = 'rgba(0,0,0,0.28)';
+          ctx.fillRect(e.x - w * 0.32, e.y + h * 0.34, w * 0.64, 6);
+          ctx.drawImage(spr, e.x - w / 2, e.y - h / 2, w, h);
+
+          // Freeze / Burn status visual indicators
+          if (e.freezeTimer > 0) {
+            ctx.fillStyle = 'rgba(78, 232, 255, 0.38)';
+            ctx.fillRect(e.x - w * 0.4, e.y - h * 0.4, w * 0.8, h * 0.8);
+          }
+          if (e.burnTimer > 0) {
+            ctx.fillStyle = 'rgba(255, 110, 30, 0.42)';
+            ctx.fillRect(e.x - 4, e.y - h * 0.55, 8, 8);
+          }
+
+          // Elite HP bar
+          if (e.isElite) {
+            const bw = 54;
+            ctx.fillStyle = '#14121d';
+            ctx.fillRect(e.x - bw / 2 - 2, e.y - h / 2 - 12, bw + 4, 8);
+            ctx.fillStyle = '#e83b3b';
+            ctx.fillRect(e.x - bw / 2, e.y - h / 2 - 10, bw * Math.max(0, e.hp / e.maxHp), 4);
+          }
+        }
+      }
+
+      // 5. Player
+      const pSpr = RS.sprites.get(`${p.charDef.sprite}_${p.animFrame}`, p.flipX, p.flashTimer > 0);
+      if (pSpr) {
+        const pw = 42;
+        const ph = 42;
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.fillRect(p.x - 14, p.y + 15, 28, 6);
+        ctx.drawImage(pSpr, p.x - pw / 2, p.y - ph / 2, pw, ph);
+      }
+
+      // Player HP bar under feet
+      const hpW = 38;
+      ctx.fillStyle = '#14121d';
+      ctx.fillRect(p.x - hpW / 2 - 1, p.y + 24, hpW + 2, 7);
+      ctx.fillStyle = '#551a1a';
+      ctx.fillRect(p.x - hpW / 2, p.y + 25, hpW, 5);
+      ctx.fillStyle = '#47e85b';
+      ctx.fillRect(p.x - hpW / 2, p.y + 25, hpW * Math.max(0, p.hp / p.maxHp), 5);
+
+      // 6. Arrow Rain Zones
+      for (let i = 0; i < this.arrowRains.length; i++) {
+        const rain = this.arrowRains[i];
+        const alpha = Math.min(1, rain.life / 0.35);
+        ctx.save();
+        ctx.globalAlpha = 0.22 * alpha;
+        ctx.fillStyle = rain.evolved ? '#ffd93b' : '#47c947';
+        ctx.beginPath();
+        ctx.arc(rain.x, rain.y, rain.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.75 * alpha;
+        ctx.strokeStyle = rain.evolved ? '#ffd93b' : '#8df556';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Falling arrows inside the rain zone
+        for (let d = 0; d < rain.drops.length; d++) {
+          const dr = rain.drops[d];
+          const progress = 1 - dr.life / 0.22;
+          const ay = dr.y - (1 - progress) * 110;
+          ctx.strokeStyle = rain.evolved ? '#ffd93b' : '#ffffff';
+          ctx.lineWidth = rain.evolved ? 3 : 2;
+          ctx.beginPath();
+          ctx.moveTo(dr.x + 12, ay - 24);
+          ctx.lineTo(dr.x, ay);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 8. Archer Arrow Projectiles
+      for (let i = 0; i < this.projectiles.length; i++) {
+        const pr = this.projectiles[i];
+        ctx.save();
+        ctx.translate(pr.x, pr.y);
+        ctx.rotate(pr.angle || 0);
+        if (pr.kind === 'railgun_arrow') {
+          ctx.fillStyle = 'rgba(78, 232, 255, 0.55)';
+          ctx.fillRect(-34, -8, 56, 16);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(-28, -3, 48, 6);
+        } else if (pr.kind === 'pierce_arrow') {
+          ctx.fillStyle = pr.color;
+          ctx.fillRect(-20, -3, 34, 6);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(10, -5, 8, 10);
+        } else if (pr.kind === 'fire_arrow' || pr.kind === 'phoenix_arrow') {
+          ctx.fillStyle = pr.color;
+          ctx.fillRect(-16, -4, 28, 8);
+          ctx.fillStyle = '#ffd93b';
+          ctx.fillRect(6, -5, 8, 10);
+        } else if (pr.kind === 'ice_arrow' || pr.kind === 'blizzard_arrow') {
+          ctx.fillStyle = '#4ee8ff';
+          ctx.fillRect(-15, -3, 26, 6);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(8, -5, 7, 10);
+        } else if (pr.kind === 'elec_arrow' || pr.kind === 'tempest_arrow') {
+          ctx.fillStyle = pr.color;
+          ctx.fillRect(-15, -3, 26, 6);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(7, -4, 6, 8);
+        } else {
+          // Multi-shot / Thousand arrows
+          ctx.fillStyle = pr.color;
+          ctx.fillRect(-12, -2, 22, 4);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(6, -4, 6, 8);
+        }
+        ctx.restore();
+      }
+
+      // 8.5 Chain Lightning Arcs (Electric Arrow)
+      for (let i = 0; i < this.chainArcs.length; i++) {
+        const arc = this.chainArcs[i];
+        const alpha = arc.life / arc.maxLife;
+        const mx = (arc.x1 + arc.x2) / 2 + (Math.random() - 0.5) * 24;
+        const my = (arc.y1 + arc.y2) / 2 + (Math.random() - 0.5) * 24;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = arc.color;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(arc.x1, arc.y1);
+        ctx.lineTo(mx, my);
+        ctx.lineTo(arc.x2, arc.y2);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 9. Enemy Bullets (Dragon Fire)
+      for (let i = 0; i < this.enemyBullets.length; i++) {
+        const b = this.enemyBullets[i];
+        ctx.fillStyle = '#ff3b3b';
+        ctx.fillRect(b.x - 8, b.y - 8, 16, 16);
+        ctx.fillStyle = '#ffd93b';
+        ctx.fillRect(b.x - 4, b.y - 4, 8, 8);
+      }
+
+      // 10. Explosions & Lightning
+      for (let i = 0; i < this.explosions.length; i++) {
+        const ex = this.explosions[i];
+        const ratio = 1 - ex.life / ex.maxLife;
+        ctx.save();
+        ctx.globalAlpha = 1 - ratio;
+        ctx.fillStyle = ex.color;
+        ctx.beginPath();
+        ctx.arc(ex.x, ex.y, ex.radius * (0.4 + ratio * 0.65), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      for (let i = 0; i < this.lightnings.length; i++) {
+        const lt = this.lightnings[i];
+        const alpha = lt.life / lt.maxLife;
+        ctx.save();
+        ctx.strokeStyle = lt.evolved ? `rgba(78, 232, 255, ${alpha})` : `rgba(255, 240, 80, ${alpha})`;
+        ctx.lineWidth = lt.evolved ? 8 : 5;
+        ctx.beginPath();
+        ctx.moveTo(lt.x + (Math.random() - 0.5) * 20, lt.y - 320);
+        ctx.lineTo(lt.x - 14, lt.y - 180);
+        ctx.lineTo(lt.x + 16, lt.y - 90);
+        ctx.lineTo(lt.x, lt.y);
+        ctx.stroke();
+        ctx.fillStyle = `rgba(255, 255, 255, ${alpha * 0.5})`;
+        ctx.beginPath();
+        ctx.arc(lt.x, lt.y, lt.radius * 0.7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 11. Particles
+      for (let i = 0; i < this.particles.length; i++) {
+        const pt = this.particles[i];
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+      }
+
+      // 12. Floating Damage Numbers
+      ctx.textAlign = 'center';
+      for (let i = 0; i < this.damageTexts.length; i++) {
+        const dt = this.damageTexts[i];
+        ctx.font = `bold ${Math.round(14 * dt.scale)}px "Courier New", monospace`;
+        ctx.fillStyle = '#14121d';
+        ctx.fillText(dt.text, dt.x + 2, dt.y + 2);
+        ctx.fillStyle = dt.color;
+        ctx.fillText(dt.text, dt.x, dt.y);
+      }
+
+      ctx.restore();
+
+      // 13. Screen Flash (Bomb)
+      if (this.screenFlash > 0) {
+        ctx.fillStyle = this.screenFlashColor;
+        ctx.globalAlpha = this.screenFlash * 0.65;
+        ctx.fillRect(0, 0, this.viewW, this.viewH);
+        ctx.globalAlpha = 1;
+      }
+
+      // 14. Event Banner
+      if (this.bannerTimer > 0 && this.bannerText) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, this.bannerTimer);
+        ctx.fillStyle = 'rgba(20, 18, 29, 0.85)';
+        const bw = Math.min(this.viewW - 40, 520);
+        ctx.fillRect((this.viewW - bw) / 2, 92, bw, 38);
+        ctx.strokeStyle = '#ffd93b';
+        ctx.lineWidth = 3;
+        ctx.strokeRect((this.viewW - bw) / 2, 92, bw, 38);
+        ctx.fillStyle = '#ffd93b';
+        ctx.font = 'bold 16px "Courier New", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(this.bannerText, this.viewW / 2, 117);
+        ctx.restore();
+      }
+    }
+  }
+
+  RS.GameEngine = GameEngine;
+})(window.RetroSurvivor);

@@ -1,0 +1,875 @@
+// UI Controller: Title, Character Select, Shop, Codex, HUD, LevelUp, Chest, Result
+window.RetroSurvivor = window.RetroSurvivor || {};
+
+(function (RS) {
+  const { DATA, sprites, audio, save } = RS;
+
+  let selectedCharId = 'archer';
+  let currentLevelChoices = [];
+  let selectedInvRef = null; // { source: 'bag' | 'equip', uid?: number, slot?: string }
+  let lastRenderedStatPts = -1;
+  let lastRenderedSkillPts = -1;
+  let toastTimer = null;
+  let game = null;
+
+  const $ = (id) => document.getElementById(id);
+
+  function formatTime(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const mm = String(Math.floor(s / 60)).padStart(2, '0');
+    const ss = String(s % 60).padStart(2, '0');
+    return `${mm}:${ss}`;
+  }
+
+  function updateMetaStats() {
+    $('meta-gold').textContent = save.data.gold;
+    $('meta-time').textContent = formatTime(save.data.bestTime);
+    $('meta-kills').textContent = save.data.bestKills;
+    $('meta-clears').textContent = save.data.clears;
+    const eqCount = Object.values(save.data.equipment || {}).filter(Boolean).length;
+    if ($('meta-equip')) $('meta-equip').textContent = `${eqCount}/5`;
+    $('shop-gold').textContent = save.data.gold;
+  }
+
+  function renderCharacterSelect() {
+    const grid = $('char-grid');
+    grid.innerHTML = '';
+    const visibleChars = DATA.CHARACTERS.filter((c) => !c.hidden);
+    if (!visibleChars.some((c) => c.id === selectedCharId) && visibleChars.length > 0) {
+      selectedCharId = visibleChars[0].id;
+    }
+    visibleChars.forEach((c) => {
+      const wDef = DATA.WEAPONS[c.startWeapon];
+      const card = document.createElement('div');
+      card.className = 'char-card' + (c.id === selectedCharId ? ' selected' : '');
+      card.innerHTML = `
+        <div class="char-sprite-wrap">
+          <img class="char-sprite-img" src="${sprites.getIconDataUrl(c.sprite + '_0', 4)}" alt="${c.name}" />
+          <img class="char-weapon-img" src="${sprites.getIconDataUrl(wDef.icon, 3)}" alt="${wDef.name}" title="시작 무기: ${wDef.name}" />
+        </div>
+        <div class="char-name">${c.name}</div>
+        <div class="char-stats">HP ${c.maxHp} · 이속 ${c.speed} · 치명 ${Math.round(c.crit * 100)}%</div>
+        <div class="char-desc">${c.desc}</div>
+      `;
+      card.addEventListener('click', () => {
+        audio.playClick();
+        selectedCharId = c.id;
+        renderCharacterSelect();
+      });
+      grid.appendChild(card);
+    });
+  }
+
+  function renderShop() {
+    updateMetaStats();
+    const grid = $('shop-grid');
+    grid.innerHTML = '';
+    DATA.SHOP_UPGRADES.forEach((u) => {
+      const lv = save.data.upgrades[u.id] || 0;
+      const isMax = lv >= u.maxLevel;
+      const cost = save.getUpgradeCost(u);
+      const canAfford = !isMax && save.data.gold >= cost;
+
+      let pipsHtml = '';
+      for (let i = 0; i < u.maxLevel; i++) {
+        pipsHtml += `<span class="pip ${i < lv ? 'filled' : ''}"></span>`;
+      }
+
+      const card = document.createElement('div');
+      card.className = 'shop-card';
+      card.innerHTML = `
+        <img src="${sprites.getIconDataUrl(u.icon, 3)}" alt="${u.name}" />
+        <div class="shop-info">
+          <div class="shop-name">${u.name} (LV.${lv}/${u.maxLevel})</div>
+          <div class="shop-desc">${u.desc}</div>
+          <div class="shop-pips">${pipsHtml}</div>
+        </div>
+        <button class="pixel-btn ${canAfford ? 'gold-btn' : ''}" ${!canAfford ? 'disabled' : ''}>
+          ${isMax ? 'MAX' : `${cost}G`}
+        </button>
+      `;
+      const btn = card.querySelector('button');
+      btn.addEventListener('click', () => {
+        if (save.buyUpgrade(u.id)) {
+          audio.playCoin();
+          renderShop();
+        }
+      });
+      grid.appendChild(card);
+    });
+  }
+
+  function renderCodex() {
+    const list = $('codex-list');
+    list.innerHTML = '';
+    Object.values(DATA.EVOLUTIONS).forEach((evo) => {
+      const wDef = DATA.WEAPONS[evo.baseWeapon];
+      const row = document.createElement('div');
+      row.className = 'codex-row';
+      row.innerHTML = `
+        <div class="codex-pair">
+          <span class="codex-item">
+            <img src="${sprites.getIconDataUrl(wDef.icon, 3)}" alt="" />
+            ${wDef.name} (LV.8 만렙)
+          </span>
+          <span>→</span>
+          <span class="codex-item codex-evo">
+            <img src="${sprites.getIconDataUrl(evo.icon, 3)}" alt="" />
+            ★ ${evo.name}
+          </span>
+        </div>
+        <div class="codex-desc">${evo.desc}</div>
+      `;
+      list.appendChild(row);
+    });
+  }
+
+  function updateMuteButtons() {
+    const muted = audio.muted;
+    $('btn-mute-title').textContent = muted ? '🔇 사운드 OFF' : '🔊 사운드 ON';
+    $('btn-mute-hud').textContent = muted ? '🔇' : '🔊';
+  }
+
+  function syncLevelUpPauseUI() {
+    const pauseOn = save.data.pauseOnLevelUp !== false;
+    const pairs = [
+      ['btn-lvpause-on-title', 'btn-lvpause-off-title'],
+      ['btn-lvpause-on-pause', 'btn-lvpause-off-pause'],
+    ];
+    pairs.forEach(([onId, offId]) => {
+      if ($(onId)) $(onId).classList.toggle('active', pauseOn);
+      if ($(offId)) $(offId).classList.toggle('active', !pauseOn);
+    });
+    const modalBtn = $('btn-lvpause-toggle-modal');
+    if (modalBtn) {
+      modalBtn.textContent = pauseOn ? '⏸ 레벨업: 멈춤' : '▶ 레벨업: 안 멈춤';
+    }
+    const modal = $('modal-levelup');
+    if (modal) {
+      modal.classList.toggle('non-blocking', !pauseOn);
+    }
+    if (game) game.syncLevelUpPauseMode();
+  }
+
+  function syncInvPauseUI() {
+    const pauseOn = save.data.pauseOnInventory !== false;
+    const btn = $('btn-invpause-toggle');
+    if (btn) {
+      btn.textContent = pauseOn ? '⏸ 인벤: 멈춤' : '▶ 인벤: 안 멈춤';
+    }
+    const modal = $('modal-inventory');
+    if (modal) {
+      modal.classList.toggle('non-blocking', !pauseOn);
+    }
+    if (game) game.syncInventoryPauseMode();
+  }
+
+  function syncStatsPauseUI() {
+    const pauseOn = save.data.pauseOnStats !== false;
+    const btn = $('btn-statpause-toggle');
+    if (btn) {
+      btn.textContent = pauseOn ? '⏸ 스탯: 멈춤' : '▶ 스탯: 안 멈춤';
+    }
+    const modal = $('modal-stats');
+    if (modal) {
+      modal.classList.toggle('non-blocking', !pauseOn);
+    }
+    if (game) game.syncStatsPauseMode();
+  }
+
+  function syncSkillsPauseUI() {
+    const pauseOn = save.data.pauseOnSkills !== false;
+    const btn = $('btn-skillpause-toggle');
+    if (btn) {
+      btn.textContent = pauseOn ? '⏸ 스킬: 멈춤' : '▶ 스킬: 안 멈춤';
+    }
+    const modal = $('modal-skills');
+    if (modal) {
+      modal.classList.toggle('non-blocking', !pauseOn);
+    }
+    if (game) game.syncSkillsPauseMode();
+  }
+
+  function renderSkillsModal() {
+    if (!game || !game.player) return;
+    const p = game.player;
+    $('skills-points').textContent = p.skillPoints;
+
+    const grid = $('skill-tree-grid');
+    grid.innerHTML = '';
+
+    DATA.SKILL_TREE.forEach((branch) => {
+      const col = document.createElement('div');
+      col.className = 'tree-branch';
+      col.innerHTML = `<div class="tree-branch-title" style="color:${branch.color}">${branch.branch}</div>`;
+
+      branch.nodes.forEach((node, idx) => {
+        const def = DATA.WEAPONS[node.id];
+        const evoDef = DATA.EVOLUTIONS[def.evolveTo];
+        const owned = p.weapons[node.id];
+        const lv = owned ? owned.level : 0;
+        const evolved = !!(owned && owned.evolved);
+        const unlocked = game.isSkillUnlocked(node.id);
+        const canUpgrade = unlocked && !evolved && lv < def.maxLevel && p.skillPoints > 0;
+
+        if (idx > 0) {
+          const arrow = document.createElement('div');
+          arrow.className = 'tree-arrow' + (unlocked ? ' unlocked' : '');
+          arrow.textContent = '➡';
+          col.appendChild(arrow);
+        }
+
+        const card = document.createElement('div');
+        card.className =
+          'tree-node' +
+          (!unlocked ? ' locked' : '') +
+          (lv > 0 && !evolved ? ' active' : '') +
+          (evolved ? ' evolved maxed' : '');
+
+        const iconKey = evolved ? evoDef.icon : def.icon;
+        const title = evolved ? `★ ${evoDef.name}` : def.name;
+        const lvText = evolved ? '★ 각성 완료 (MAX)' : `LV.${lv} / ${def.maxLevel}`;
+        const nextDesc = evolved
+          ? evoDef.desc
+          : lv === 0
+            ? def.desc
+            : (def.levelUps[lv] || def.desc);
+
+        const reqDef = node.reqId ? DATA.WEAPONS[node.reqId] : null;
+        card.innerHTML = `
+          <div class="tree-node-top">
+            <img src="${sprites.getIconDataUrl(iconKey, 3)}" alt="" />
+            <div>
+              <div class="tree-node-name">${title}</div>
+              <div class="tree-node-lv">${lvText}</div>
+            </div>
+          </div>
+          <div class="tree-node-desc">${nextDesc}</div>
+          ${!unlocked && reqDef ? `<div class="tree-node-req">🔒 선행: ${reqDef.name} LV.${node.reqLv} 필요</div>` : ''}
+          ${!evolved ? `<div class="tree-node-evo">★ LV.8 각성: ${evoDef.name}</div>` : ''}
+          ${canUpgrade ? `<div style="margin-top:6px;text-align:right;"><span class="choice-badge" style="background:#2f8f46;">클릭하여 투자 (-1 PT)</span></div>` : ''}
+        `;
+
+        if (unlocked && !evolved) {
+          card.addEventListener('click', () => {
+            if (game.spendSkillPoint(node.id)) {
+              lastRenderedSkillPts = p.skillPoints;
+              renderSkillsModal();
+            }
+          });
+        }
+        col.appendChild(card);
+      });
+
+      grid.appendChild(col);
+    });
+
+    // Infinite Mastery Bar for extra skill points
+    const bar = $('skill-mastery-bar');
+    bar.innerHTML = `
+      <div>
+        <div style="font-size:14px;font-weight:900;color:#ffd93b;">★ 궁수의 극의 (LV.${p.masteryLevel || 0})</div>
+        <div style="font-size:12px;color:#c7cce0;">모든 스킬 공격력 +8% · 공격 속도 +4% / 레벨 (남는 스킬 포인트 무한 투자)</div>
+      </div>
+      <button id="btn-skill-mastery" class="pixel-btn gold-btn sm-btn" ${p.skillPoints < 1 ? 'disabled' : ''}>+1 강화 (-1 PT)</button>
+    `;
+    $('btn-skill-mastery').addEventListener('click', () => {
+      if (game.spendSkillPoint('mastery')) {
+        lastRenderedSkillPts = p.skillPoints;
+        renderSkillsModal();
+      }
+    });
+  }
+
+  function renderStatsModal() {
+    if (!game || !game.player) return;
+    const p = game.player;
+    $('stats-points').textContent = p.statPoints;
+
+    const list = $('stats-alloc-list');
+    list.innerHTML = '';
+    DATA.STAT_DEFS.forEach((st) => {
+      const lv = p.allocatedStats[st.id] || 0;
+      const row = document.createElement('div');
+      row.className = 'stat-row';
+      row.innerHTML = `
+        <img src="${sprites.getIconDataUrl(st.icon, 2)}" alt="" />
+        <div class="stat-row-info">
+          <div class="stat-row-name">${st.name} <span class="stat-row-lv">LV.${lv}</span></div>
+          <div class="stat-row-desc">${st.desc}</div>
+        </div>
+        <div class="stat-row-btns">
+          <button class="pixel-btn sm-btn primary-btn btn-add-1" ${p.statPoints < 1 ? 'disabled' : ''}>+1</button>
+          <button class="pixel-btn sm-btn gold-btn btn-add-5" ${p.statPoints < 1 ? 'disabled' : ''}>+5</button>
+        </div>
+      `;
+      row.querySelector('.btn-add-1').addEventListener('click', () => {
+        if (game.allocateStat(st.id, 1)) renderStatsModal();
+      });
+      row.querySelector('.btn-add-5').addEventListener('click', () => {
+        if (game.allocateStat(st.id, 5)) renderStatsModal();
+      });
+      list.appendChild(row);
+    });
+
+    $('stats-summary-box').innerHTML = `
+      <div>체력: <strong>${Math.ceil(p.hp)}/${Math.ceil(p.maxHp)}</strong></div>
+      <div>방어력: <strong>${game.getArmor()}</strong></div>
+      <div>공격력: <strong>${Math.round(game.getMight() * 100)}%</strong></div>
+      <div>공격속도: <strong>${Math.round(game.getAttackSpeedMult() * 100)}%</strong></div>
+      <div>치명타: <strong>${Math.round(game.getCritChance() * 100)}%</strong></div>
+      <div>이동속도: <strong>${Math.round(game.getSpeed())}</strong></div>
+      <div>쿨타임: <strong>${Math.round(game.getCooldownMult() * 100)}%</strong></div>
+      <div>생명력흡수: <strong>${game.getLifesteal().toFixed(1)}%</strong></div>
+    `;
+  }
+
+  // --- HUD RENDERING ---
+  let lastInvHash = '';
+  function updateHud(engine) {
+    const p = engine.player;
+    if (!p) return;
+
+    const pct = Math.min(100, (p.exp / p.expNext) * 100);
+    $('exp-bar-fill').style.width = `${pct}%`;
+    $('hud-level').textContent = `LV. ${p.level}`;
+    $('hud-timer').textContent = formatTime(engine.elapsed);
+    $('hud-kills').textContent = engine.kills;
+    $('hud-gold').textContent = engine.runGold;
+    $('hud-bag-count').textContent = p.inventory.length;
+    $('hud-skill-pts').textContent = p.skillPoints;
+    const skBtn = $('btn-skills-hud');
+    if (skBtn) skBtn.classList.toggle('has-pts', p.skillPoints > 0);
+    if (engine.skillsOpen && p.skillPoints !== lastRenderedSkillPts) {
+      lastRenderedSkillPts = p.skillPoints;
+      renderSkillsModal();
+    }
+    $('hud-stat-pts').textContent = p.statPoints;
+    const stBtn = $('btn-stats-hud');
+    if (stBtn) stBtn.classList.toggle('has-pts', p.statPoints > 0);
+    if (engine.statsOpen && p.statPoints !== lastRenderedStatPts) {
+      lastRenderedStatPts = p.statPoints;
+      renderStatsModal();
+    }
+
+    // Player HP Bar HUD
+    const hpPct = Math.max(0, Math.min(100, (p.hp / p.maxHp) * 100));
+    $('hud-hp-fill').style.width = `${hpPct}%`;
+    $('hud-hp-text').textContent = `${Math.ceil(p.hp)} / ${Math.ceil(p.maxHp)}`;
+    $('hud-armor-text').textContent = `🛡 방어 ${engine.getArmor()}`;
+    const hpHud = $('player-hp-hud');
+    if (hpPct <= 30) hpHud.classList.add('low-hp');
+    else hpHud.classList.remove('low-hp');
+
+    // Final boss bar
+    if (engine.finalBoss && engine.finalBoss.hp > 0) {
+      $('boss-hp-wrap').classList.remove('hidden');
+      const bpct = Math.max(0, (engine.finalBoss.hp / engine.finalBoss.maxHp) * 100);
+      $('boss-hp-fill').style.width = `${bpct}%`;
+    } else {
+      $('boss-hp-wrap').classList.add('hidden');
+    }
+
+    // Re-render inventory slots only when changed
+    const wEntries = Object.entries(p.weapons);
+    const hash = JSON.stringify(wEntries.map(([k, v]) => [k, v.level, v.evolved]));
+    if (hash !== lastInvHash) {
+      lastInvHash = hash;
+      const wRow = $('hud-weapons');
+      wRow.innerHTML = '';
+      for (let i = 0; i < 6; i++) {
+        const slot = document.createElement('div');
+        slot.className = 'inv-slot';
+        if (wEntries[i]) {
+          const [id, w] = wEntries[i];
+          const iconKey = w.evolved ? DATA.EVOLUTIONS[w.evolvedId].icon : DATA.WEAPONS[id].icon;
+          if (w.evolved) slot.classList.add('evolved');
+          slot.innerHTML = `<img src="${sprites.getIconDataUrl(iconKey, 2)}" /><span class="slot-lv">${w.evolved ? '★' : w.level}</span>`;
+        }
+        wRow.appendChild(slot);
+      }
+    }
+  }
+
+  function showLevelUpModal(choices, level, nonBlocking = false) {
+    currentLevelChoices = choices;
+    const pending = game && game.pendingLevelUps > 0 ? ` (+${game.pendingLevelUps})` : '';
+    $('levelup-num').textContent = `LV.${level}${pending}`;
+    const list = $('levelup-choices');
+    list.innerHTML = '';
+
+    choices.forEach((ch, idx) => {
+      const card = document.createElement('div');
+      card.className = 'choice-card';
+      card.innerHTML = `
+        <div class="choice-key">${idx + 1}</div>
+        <img class="choice-icon" src="${sprites.getIconDataUrl(ch.icon, 3)}" alt="" />
+        <div class="choice-body">
+          <div class="choice-top">
+            <span class="choice-name">${ch.name}</span>
+            <span class="choice-badge">${ch.badge}</span>
+          </div>
+          <div class="choice-desc">${ch.desc}</div>
+          ${ch.evolveHint ? `<div class="choice-hint">🔗 진화 조합: ${ch.evolveHint}</div>` : ''}
+        </div>
+      `;
+      card.addEventListener('click', () => selectLevelUp(idx));
+      list.appendChild(card);
+    });
+
+    const modal = $('modal-levelup');
+    modal.classList.toggle('non-blocking', !!nonBlocking);
+    modal.classList.remove('hidden');
+  }
+
+  function selectLevelUp(index) {
+    const ch = currentLevelChoices[index];
+    if (!ch) return;
+    audio.playClick();
+    $('modal-levelup').classList.add('hidden');
+    game.applyLevelUpChoice(ch);
+  }
+
+  function showChestModal(rewards) {
+    const wrap = $('chest-rewards');
+    wrap.innerHTML = '';
+    rewards.forEach((r) => {
+      const card = document.createElement('div');
+      card.className = 'reward-card' + (r.kind === 'evolution' ? ' evo' : '');
+      card.innerHTML = `
+        <img class="choice-icon" src="${sprites.getIconDataUrl(r.icon, 3)}" alt="" />
+        <div class="choice-body">
+          <div class="choice-top">
+            <span class="choice-name">${r.name}</span>
+            <span class="choice-badge">${r.badge}</span>
+          </div>
+          <div class="choice-desc">${r.desc}</div>
+        </div>
+      `;
+      wrap.appendChild(card);
+    });
+    $('modal-chest').classList.remove('hidden');
+  }
+
+  function showResultModal(summary) {
+    const title = $('result-title');
+    title.textContent = summary.victory ? '🏆 VICTORY! 마왕 토벌! 🏆' : '💀 GAME OVER 💀';
+    title.className = 'result-title ' + (summary.victory ? 'victory' : 'gameover');
+
+    $('result-stats').innerHTML = `
+      <div>캐릭터: <strong>${summary.charName}</strong></div>
+      <div>생존 시간: <strong>${formatTime(summary.time)}</strong></div>
+      <div>처치 몬스터: <strong>${summary.kills}마리</strong></div>
+      <div>도달 레벨: <strong>LV.${summary.level}</strong></div>
+      <div class="gold-text">획득 골드: <strong>+${summary.gold}G</strong> (보유: ${save.data.gold}G)</div>
+    `;
+    $('modal-result').classList.remove('hidden');
+  }
+
+  function updateSpeedButton(spd) {
+    const val = $('hud-speed-val');
+    const ctrl = $('speed-ctrl');
+    const down = $('btn-speed-down');
+    const up = $('btn-speed-up');
+    if (val) val.textContent = `${spd}x`;
+    if (ctrl) ctrl.classList.toggle('fast', spd > 1);
+    if (down) down.disabled = spd <= 1;
+    if (up) up.disabled = spd >= 5;
+  }
+
+  function startSelectedRun() {
+    audio.playClick();
+    lastInvHash = '';
+    $('screen-title').classList.add('hidden');
+    $('modal-result').classList.add('hidden');
+    $('modal-pause').classList.add('hidden');
+    $('hud').classList.remove('hidden');
+    updateSpeedButton(game.gameSpeed);
+    game.startRun(selectedCharId);
+  }
+
+  function showLootToast(item) {
+    const el = $('loot-toast');
+    el.style.borderColor = item.color;
+    el.innerHTML = `<span style="color:${item.color}">[${item.rarityLabel}] ${item.name}</span> 획득! <span style="color:#b7bed9">(I키로 장착)</span>`;
+    el.classList.remove('hidden');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
+    if (game && game.inventoryOpen) renderInventoryModal();
+  }
+
+  function showAutoSellToast(item, goldGain) {
+    const el = $('loot-toast');
+    el.style.borderColor = '#ffd93b';
+    el.innerHTML = `<span style="color:${item.color}">[${item.rarityLabel}] ${item.name}</span> 자동 판매 → <span style="color:#ffd93b">+${goldGain}G</span>`;
+    el.classList.remove('hidden');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), 2000);
+    if (game && game.inventoryOpen) $('inv-gold').textContent = game.runGold;
+  }
+
+  function syncAutoSellCheckboxes() {
+    const auto = save.data.autoSell || {};
+    if ($('chk-auto-common')) $('chk-auto-common').checked = !!auto.common;
+    if ($('chk-auto-magic')) $('chk-auto-magic').checked = !!auto.magic;
+    if ($('chk-auto-rare')) $('chk-auto-rare').checked = !!auto.rare;
+  }
+
+  function renderInventoryModal() {
+    if (!game || !game.player) return;
+    const p = game.player;
+    $('inv-gold').textContent = game.runGold;
+    $('inv-count').textContent = `${p.inventory.length}/20`;
+    syncAutoSellCheckboxes();
+
+    // 1. Equipped 5 slots
+    const eqWrap = $('equip-slots');
+    eqWrap.innerHTML = '';
+    const slotOrder = ['weapon', 'armor', 'gloves', 'ring', 'amulet'];
+    slotOrder.forEach((slotKey) => {
+      const slotDef = RS.loot.SLOTS[slotKey];
+      const item = p.equipment[slotKey];
+      const div = document.createElement('div');
+      const isSel = selectedInvRef && selectedInvRef.source === 'equip' && selectedInvRef.slot === slotKey;
+      div.className = 'equip-slot' + (item ? ` rarity-${item.rarity}` : '') + (isSel ? ' selected' : '');
+
+      if (item) {
+        div.innerHTML = `
+          <img src="${sprites.getIconDataUrl(item.icon, 3)}" alt="" />
+          <div>
+            <div class="equip-slot-label">${slotDef.label}</div>
+            <div class="equip-slot-name" style="color:${item.color}">${item.name}</div>
+          </div>
+        `;
+      } else {
+        div.innerHTML = `
+          <div style="width:34px;height:34px;border:1px dashed #4c4663;display:flex;align-items:center;justify-content:center;color:#5d6485;font-size:11px;">빈칸</div>
+          <div>
+            <div class="equip-slot-label">${slotDef.label}</div>
+            <div class="equip-slot-name" style="color:#6c7394">미장착</div>
+          </div>
+        `;
+      }
+      div.addEventListener('click', () => {
+        audio.playClick();
+        selectedInvRef = item ? { source: 'equip', slot: slotKey } : null;
+        renderInventoryModal();
+      });
+      eqWrap.appendChild(div);
+    });
+
+    // 2. Live Total Character Stats
+    const statsBox = $('inv-stats');
+    statsBox.innerHTML = `
+      <div>체력: <strong>${Math.ceil(p.hp)}/${Math.ceil(p.maxHp)}</strong></div>
+      <div>방어력: <strong>${game.getArmor()}</strong></div>
+      <div>공격력: <strong>${Math.round(game.getMight() * 100)}%</strong></div>
+      <div>공격속도: <strong>${Math.round(game.getAttackSpeedMult() * 100)}%</strong></div>
+      <div>치명타: <strong>${Math.round(game.getCritChance() * 100)}%</strong></div>
+      <div>이동속도: <strong>${Math.round(game.getSpeed())}</strong></div>
+      <div>쿨타임: <strong>${Math.round(game.getCooldownMult() * 100)}%</strong></div>
+      <div>생명력흡수: <strong>${game.getLifesteal().toFixed(1)}%</strong></div>
+      <div>HP재생: <strong>+${game.getEquipBonus('regen')}/초</strong></div>
+      <div>골드배율: <strong>${Math.round(game.getGreedMult() * 100)}%</strong></div>
+    `;
+
+    // 3. 20-Slot Diablo Bag Grid
+    const bagGrid = $('bag-grid');
+    bagGrid.innerHTML = '';
+    for (let i = 0; i < 20; i++) {
+      const item = p.inventory[i];
+      const cell = document.createElement('div');
+      const isSel = item && selectedInvRef && selectedInvRef.source === 'bag' && selectedInvRef.uid === item.uid;
+      cell.className = 'bag-cell' + (item ? ` rarity-${item.rarity}` : '') + (isSel ? ' selected' : '');
+      if (item) {
+        const sellVal = Math.round(item.sellGold * game.getGreedMult());
+        cell.title = `[${item.rarityLabel}] ${item.name} (우클릭 또는 💰버튼: 즉시 판매 +${sellVal}G)`;
+        cell.innerHTML = `
+          <img src="${sprites.getIconDataUrl(item.icon, 3)}" alt="" />
+          <button class="bag-sell-x" title="즉시 판매 (+${sellVal}G)">G</button>
+          <span class="bag-cell-tag" style="color:${item.color}">${item.slotLabel}</span>
+        `;
+        cell.querySelector('.bag-sell-x').addEventListener('click', (e) => {
+          e.stopPropagation();
+          game.sellItem(item.uid);
+          if (selectedInvRef && selectedInvRef.uid === item.uid) selectedInvRef = null;
+          renderInventoryModal();
+        });
+        cell.addEventListener('click', () => {
+          audio.playClick();
+          selectedInvRef = { source: 'bag', uid: item.uid };
+          renderInventoryModal();
+        });
+        cell.addEventListener('dblclick', () => {
+          game.equipItem(item.uid);
+          selectedInvRef = { source: 'equip', slot: item.slot };
+          renderInventoryModal();
+        });
+        cell.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          game.sellItem(item.uid);
+          if (selectedInvRef && selectedInvRef.uid === item.uid) selectedInvRef = null;
+          renderInventoryModal();
+        });
+      }
+      bagGrid.appendChild(cell);
+    }
+
+    // 4. Selected Item Detail Tooltip & Action Buttons
+    const detail = $('item-detail');
+    let selItem = null;
+    if (selectedInvRef) {
+      if (selectedInvRef.source === 'equip') {
+        selItem = p.equipment[selectedInvRef.slot] || null;
+      } else {
+        selItem = p.inventory.find((it) => it.uid === selectedInvRef.uid) || null;
+      }
+    }
+
+    if (!selItem) {
+      detail.innerHTML = `<div class="detail-empty">아이템을 클릭하면 상세 옵션 확인, 장착 또는 판매를 할 수 있습니다. (더블클릭 시 즉시 장착)</div>`;
+      return;
+    }
+
+    const affixHtml = Object.entries(selItem.stats)
+      .map(([k, v]) => `<span>✦ ${RS.loot.formatStatLine(k, v)}</span>`)
+      .join('');
+
+    detail.innerHTML = `
+      <div class="detail-wrap">
+        <div class="detail-main">
+          <img class="rarity-${selItem.rarity}" src="${sprites.getIconDataUrl(selItem.icon, 3)}" alt="" />
+          <div>
+            <div class="detail-title" style="color:${selItem.color}">[${selItem.rarityLabel}] ${selItem.name} <span style="font-size:12px;color:#9ba3c4">(${selItem.slotLabel})</span></div>
+            <div class="detail-affixes">${affixHtml}</div>
+          </div>
+        </div>
+        <div class="detail-actions">
+          ${selectedInvRef.source === 'bag'
+            ? `<button id="btn-item-equip" class="pixel-btn primary-btn">장착하기</button>
+               <button id="btn-item-sell" class="pixel-btn gold-btn">판매 (+${selItem.sellGold}G)</button>`
+            : `<button id="btn-item-unequip" class="pixel-btn">장착 해제</button>`}
+        </div>
+      </div>
+    `;
+
+    const eqBtn = $('btn-item-equip');
+    if (eqBtn) {
+      eqBtn.addEventListener('click', () => {
+        game.equipItem(selItem.uid);
+        selectedInvRef = { source: 'equip', slot: selItem.slot };
+        renderInventoryModal();
+      });
+    }
+    const sellBtn = $('btn-item-sell');
+    if (sellBtn) {
+      sellBtn.addEventListener('click', () => {
+        game.sellItem(selItem.uid);
+        selectedInvRef = null;
+        renderInventoryModal();
+      });
+    }
+    const uneqBtn = $('btn-item-unequip');
+    if (uneqBtn) {
+      uneqBtn.addEventListener('click', () => {
+        if (game.unequipSlot(selItem.slot)) {
+          selectedInvRef = { source: 'bag', uid: selItem.uid };
+          renderInventoryModal();
+        }
+      });
+    }
+  }
+
+  function returnToTitle() {
+    audio.playClick();
+    game.stopToTitle();
+    $('hud').classList.add('hidden');
+    $('modal-pause').classList.add('hidden');
+    $('modal-confirm-quit').classList.add('hidden');
+    $('modal-inventory').classList.add('hidden');
+    $('modal-stats').classList.add('hidden');
+    $('modal-skills').classList.add('hidden');
+    $('modal-result').classList.add('hidden');
+    $('modal-levelup').classList.add('hidden');
+    $('modal-chest').classList.add('hidden');
+    updateMetaStats();
+    $('screen-title').classList.remove('hidden');
+  }
+
+  // --- BOOTSTRAP ---
+  window.addEventListener('DOMContentLoaded', () => {
+    const canvas = $('game-canvas');
+    game = new RS.GameEngine(canvas, {
+      onHudUpdate: updateHud,
+      onLevelUp: showLevelUpModal,
+      onLevelUpShortcut: selectLevelUp,
+      onChestOpen: showChestModal,
+      onPauseChange: (paused) => {
+        if (paused) $('modal-pause').classList.remove('hidden');
+        else $('modal-pause').classList.add('hidden');
+      },
+      onInventoryToggle: (open) => {
+        if (open) {
+          selectedInvRef = null;
+          syncInvPauseUI();
+          renderInventoryModal();
+          $('modal-inventory').classList.remove('hidden');
+        } else {
+          $('modal-inventory').classList.add('hidden');
+        }
+      },
+      onStatsToggle: (open) => {
+        if (open) {
+          syncStatsPauseUI();
+          renderStatsModal();
+          $('modal-stats').classList.remove('hidden');
+        } else {
+          $('modal-stats').classList.add('hidden');
+        }
+      },
+      onSkillsToggle: (open) => {
+        if (open) {
+          syncSkillsPauseUI();
+          renderSkillsModal();
+          $('modal-skills').classList.remove('hidden');
+        } else {
+          $('modal-skills').classList.add('hidden');
+        }
+      },
+      onLootPickup: showLootToast,
+      onLootAutoSell: showAutoSellToast,
+      onSpeedChange: updateSpeedButton,
+      onRunEnd: showResultModal,
+    });
+
+    renderCharacterSelect();
+    renderCodex();
+    updateMetaStats();
+    updateMuteButtons();
+    syncInvPauseUI();
+    syncStatsPauseUI();
+    syncSkillsPauseUI();
+
+    $('btn-invpause-toggle').addEventListener('click', () => {
+      audio.playClick();
+      save.setPauseOnInventory(save.data.pauseOnInventory === false);
+      syncInvPauseUI();
+    });
+    $('btn-statpause-toggle').addEventListener('click', () => {
+      audio.playClick();
+      save.setPauseOnStats(save.data.pauseOnStats === false);
+      syncStatsPauseUI();
+    });
+    $('btn-skillpause-toggle').addEventListener('click', () => {
+      audio.playClick();
+      save.setPauseOnSkills(save.data.pauseOnSkills === false);
+      syncSkillsPauseUI();
+    });
+    $('btn-skills-hud').addEventListener('click', () => {
+      if (game) game.toggleSkills();
+    });
+    $('btn-close-skills').addEventListener('click', () => {
+      if (game) game.toggleSkills();
+    });
+    $('btn-stats-hud').addEventListener('click', () => {
+      if (game) game.toggleStats();
+    });
+    $('btn-close-stats').addEventListener('click', () => {
+      if (game) game.toggleStats();
+    });
+
+    $('btn-start').addEventListener('click', startSelectedRun);
+
+    $('btn-shop').addEventListener('click', () => {
+      audio.playClick();
+      renderShop();
+      $('modal-shop').classList.remove('hidden');
+    });
+    $('btn-close-shop').addEventListener('click', () => {
+      audio.playClick();
+      $('modal-shop').classList.add('hidden');
+      updateMetaStats();
+    });
+
+    $('btn-codex').addEventListener('click', () => {
+      audio.playClick();
+      $('modal-codex').classList.remove('hidden');
+    });
+    $('btn-pause-codex').addEventListener('click', () => {
+      audio.playClick();
+      $('modal-codex').classList.remove('hidden');
+    });
+    $('btn-close-codex').addEventListener('click', () => {
+      audio.playClick();
+      $('modal-codex').classList.add('hidden');
+    });
+
+    const toggleMute = () => {
+      audio.init();
+      audio.toggleMute();
+      updateMuteButtons();
+    };
+    $('btn-mute-title').addEventListener('click', toggleMute);
+    $('btn-mute-hud').addEventListener('click', toggleMute);
+
+    $('btn-speed-down').addEventListener('click', () => {
+      if (game) game.changeSpeed(-1);
+    });
+    $('btn-speed-up').addEventListener('click', () => {
+      if (game) game.changeSpeed(1);
+    });
+    $('btn-inv-hud').addEventListener('click', () => {
+      if (game) game.toggleInventory();
+    });
+    $('btn-close-inv').addEventListener('click', () => {
+      if (game) game.toggleInventory();
+    });
+
+    ['common', 'magic', 'rare'].forEach((rarity) => {
+      const chk = $(`chk-auto-${rarity}`);
+      if (chk) {
+        chk.addEventListener('change', () => {
+          audio.playClick();
+          save.setAutoSell(rarity, chk.checked);
+        });
+      }
+    });
+
+    $('btn-sell-checked').addEventListener('click', () => {
+      if (!game) return;
+      const res = game.sellCheckedRarities();
+      if (res.soldCount > 0) {
+        selectedInvRef = null;
+        renderInventoryModal();
+      } else {
+        audio.playClick();
+      }
+    });
+    $('btn-pause-hud').addEventListener('click', () => {
+      audio.playClick();
+      game.pause();
+    });
+    $('btn-resume').addEventListener('click', () => {
+      audio.playClick();
+      game.resume();
+    });
+    $('btn-pause-quit').addEventListener('click', () => {
+      audio.playClick();
+      $('modal-confirm-quit').classList.remove('hidden');
+    });
+    $('btn-confirm-quit-yes').addEventListener('click', returnToTitle);
+    $('btn-confirm-quit-no').addEventListener('click', () => {
+      audio.playClick();
+      $('modal-confirm-quit').classList.add('hidden');
+    });
+
+    $('btn-chest-ok').addEventListener('click', () => {
+      audio.playClick();
+      $('modal-chest').classList.add('hidden');
+      game.resume();
+    });
+
+    $('btn-retry').addEventListener('click', startSelectedRun);
+    $('btn-result-title').addEventListener('click', returnToTitle);
+  });
+})(window.RetroSurvivor);
