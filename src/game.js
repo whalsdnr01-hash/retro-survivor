@@ -1776,7 +1776,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
             this.damageTexts.push({
               x: p.x,
               y: p.y - 34,
-              text: `[${drop.item.rarityLabel}] ${drop.item.name}`,
+              text: `[${drop.item.rarityLabel} Lv.${RS.loot.getItemLevel(drop.item)}] ${drop.item.name}`,
               color: drop.item.color,
               scale: 1.15,
               life: 1.1,
@@ -2038,7 +2038,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         // Ground Diablo-style item nameplate
         ctx.save();
         ctx.font = 'bold 11px "Malgun Gothic", sans-serif';
-        const label = `[${it.rarityLabel}] ${it.name}`;
+        const label = `[${it.rarityLabel} Lv.${RS.loot.getItemLevel(it)}] ${it.name}`;
         const tw2 = ctx.measureText(label).width + 10;
         ctx.fillStyle = 'rgba(12, 10, 20, 0.85)';
         ctx.fillRect(drop.x - tw2 / 2, drop.y - 34 + bobY, tw2, 16);

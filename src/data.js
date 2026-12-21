@@ -539,7 +539,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         stats[k] = Math.max(1, Math.round(raw * rarity.mult * timeBonus));
       });
 
-      return {
+      const item = {
         uid: lootUid++,
         slot: slotDef.id,
         slotLabel: slotDef.label,
@@ -551,6 +551,34 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         stats,
         sellGold: rarity.sellGold,
       };
+      item.itemLevel = this.calcItemLevel(item);
+      item.sellGold = Math.round(rarity.sellGold + item.itemLevel * 0.6);
+      return item;
+    },
+    calcItemLevel(item) {
+      if (!item) return 1;
+      const rarityBase = { common: 4, magic: 10, rare: 18, legendary: 28 }[item.rarity] || 4;
+      let powerScore = 0;
+      Object.entries(item.stats || {}).forEach(([k, val]) => {
+        const def = AFFIX_DEFS[k];
+        if (def) powerScore += (val / def.max) * 14;
+      });
+      return Math.max(1, Math.round(rarityBase + powerScore));
+    },
+    getItemLevel(item) {
+      if (!item) return 0;
+      if (typeof item.itemLevel === 'number') return item.itemLevel;
+      item.itemLevel = this.calcItemLevel(item);
+      return item.itemLevel;
+    },
+    getAverageItemLevel(equipment) {
+      if (!equipment) return 0;
+      const slots = ['weapon', 'armor', 'gloves', 'amulet', 'ring1', 'ring2'];
+      let total = 0;
+      slots.forEach((k) => {
+        if (equipment[k]) total += this.getItemLevel(equipment[k]);
+      });
+      return Math.round((total / slots.length) * 10) / 10;
     },
     formatStatLine(key, val) {
       const def = AFFIX_DEFS[key];

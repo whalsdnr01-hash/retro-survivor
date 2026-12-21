@@ -1040,6 +1040,18 @@ body {
   image-rendering: pixelated;
 }
 
+.bag-ilv {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  font-size: 9px;
+  font-weight: 900;
+  color: #ffd93b;
+  background: rgba(0, 0, 0, 0.78);
+  padding: 0 3px;
+  font-family: "Courier New", monospace;
+}
+
 .bag-cell-tag {
   position: absolute;
   bottom: 2px;

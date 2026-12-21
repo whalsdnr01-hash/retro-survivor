@@ -28,7 +28,8 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     $('meta-kills').textContent = save.data.bestKills;
     $('meta-clears').textContent = save.data.clears;
     const eqCount = Object.values(save.data.equipment || {}).filter(Boolean).length;
-    if ($('meta-equip')) $('meta-equip').textContent = `${eqCount}/6`;
+    const avgIlv = RS.loot.getAverageItemLevel(save.data.equipment);
+    if ($('meta-equip')) $('meta-equip').textContent = `${eqCount}/6 (평균 iLv ${avgIlv})`;
     $('shop-gold').textContent = save.data.gold;
   }
 
@@ -542,7 +543,8 @@ window.RetroSurvivor = window.RetroSurvivor || {};
   function showLootToast(item) {
     const el = $('loot-toast');
     el.style.borderColor = item.color;
-    el.innerHTML = `<span style="color:${item.color}">[${item.rarityLabel}] ${item.name}</span> 획득! <span style="color:#b7bed9">(I키로 장착)</span>`;
+    const ilv = RS.loot.getItemLevel(item);
+    el.innerHTML = `<span style="color:${item.color}">[${item.rarityLabel} Lv.${ilv}] ${item.name}</span> 획득! <span style="color:#b7bed9">(I키로 장착)</span>`;
     el.classList.remove('hidden');
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
@@ -571,6 +573,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     const p = game.player;
     $('inv-gold').textContent = game.runGold;
     $('inv-count').textContent = `${p.inventory.length}/20`;
+    if ($('inv-avg-ilv')) $('inv-avg-ilv').textContent = RS.loot.getAverageItemLevel(p.equipment);
     syncAutoSellCheckboxes();
 
     // 1. Equipped 6 slots (Weapon, Armor, Gloves, Amulet, Ring 1, Ring 2)
@@ -591,10 +594,11 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       div.className = 'equip-slot' + (item ? ` rarity-${item.rarity}` : '') + (isSel ? ' selected' : '');
 
       if (item) {
+        const ilv = RS.loot.getItemLevel(item);
         div.innerHTML = `
           <img src="${sprites.getIconDataUrl(item.icon, 3)}" alt="" />
           <div>
-            <div class="equip-slot-label">${label}</div>
+            <div class="equip-slot-label">${label} · <span style="color:#ffd93b">iLv ${ilv}</span></div>
             <div class="equip-slot-name" style="color:${item.color}">${item.name}</div>
           </div>
         `;
@@ -640,8 +644,10 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       cell.className = 'bag-cell' + (item ? ` rarity-${item.rarity}` : '') + (isSel ? ' selected' : '');
       if (item) {
         const sellVal = Math.round(item.sellGold * game.getGreedMult());
-        cell.title = `[${item.rarityLabel}] ${item.name} (우클릭 또는 💰버튼: 즉시 판매 +${sellVal}G)`;
+        const ilv = RS.loot.getItemLevel(item);
+        cell.title = `[${item.rarityLabel} iLv ${ilv}] ${item.name} (우클릭 또는 G버튼: 즉시 판매 +${sellVal}G)`;
         cell.innerHTML = `
+          <span class="bag-ilv">Lv.${ilv}</span>
           <img src="${sprites.getIconDataUrl(item.icon, 3)}" alt="" />
           <button class="bag-sell-x" title="즉시 판매 (+${sellVal}G)">G</button>
           <span class="bag-cell-tag" style="color:${item.color}">${item.slotLabel}</span>
@@ -692,12 +698,26 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       .map(([k, v]) => `<span>✦ ${RS.loot.formatStatLine(k, v)}</span>`)
       .join('');
 
+    const selIlv = RS.loot.getItemLevel(selItem);
+    let compareHtml = '';
+    if (selectedInvRef.source === 'bag') {
+      const eqItem = selItem.slot === 'ring' ? (p.equipment.ring1 || p.equipment.ring2) : p.equipment[selItem.slot];
+      if (eqItem) {
+        const diff = selIlv - RS.loot.getItemLevel(eqItem);
+        if (diff > 0) compareHtml = ` <span style="color:#47ff6b;font-size:12px;">(+${diff}▲)</span>`;
+        else if (diff < 0) compareHtml = ` <span style="color:#ff5c6c;font-size:12px;">(${diff}▼)</span>`;
+        else compareHtml = ` <span style="color:#b7bed9;font-size:12px;">(=)</span>`;
+      } else {
+        compareHtml = ` <span style="color:#47ff6b;font-size:12px;">(NEW!)</span>`;
+      }
+    }
+
     detail.innerHTML = `
       <div class="detail-wrap">
         <div class="detail-main">
           <img class="rarity-${selItem.rarity}" src="${sprites.getIconDataUrl(selItem.icon, 3)}" alt="" />
           <div>
-            <div class="detail-title" style="color:${selItem.color}">[${selItem.rarityLabel}] ${selItem.name} <span style="font-size:12px;color:#9ba3c4">(${selItem.slotLabel})</span></div>
+            <div class="detail-title" style="color:${selItem.color}">[${selItem.rarityLabel}] ${selItem.name} <span style="font-size:12px;color:#ffd93b">iLv ${selIlv}</span>${compareHtml} <span style="font-size:12px;color:#9ba3c4">(${selItem.slotLabel})</span></div>
             <div class="detail-affixes">${affixHtml}</div>
           </div>
         </div>
