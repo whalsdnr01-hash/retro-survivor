@@ -203,9 +203,40 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         regenTimer: 0,
       };
 
+      this.addWeapon(charDef.startWeapon);
+
+      // Apply pre-allocated Start Build (Skills & Stats from Clear Level!)
+      const sb = RS.save.data.startBuild;
+      if (sb) {
+        let spentSk = 0;
+        // Tier 1 first, then Tier 2 so prerequisites always resolve cleanly
+        DATA.SKILL_TREE.forEach((br) => {
+          br.nodes.forEach((node) => {
+            const pts = (sb.skills && sb.skills[node.id]) || 0;
+            for (let k = 0; k < pts && spentSk < startLv - 1; k++) {
+              this.addWeapon(node.id, true);
+              spentSk++;
+            }
+          });
+        });
+        const mPts = Math.min(sb.mastery || 0, Math.max(0, (startLv - 1) - spentSk));
+        this.player.masteryLevel = mPts;
+        spentSk += mPts;
+        this.player.skillPoints = Math.max(0, (startLv - 1) - spentSk);
+
+        let spentSt = 0;
+        const maxSt = (startLv - 1) * 3;
+        Object.keys(this.player.allocatedStats).forEach((stKey) => {
+          const want = (sb.stats && sb.stats[stKey]) || 0;
+          const take = Math.min(want, Math.max(0, maxSt - spentSt));
+          this.player.allocatedStats[stKey] = take;
+          spentSt += take;
+        });
+        this.player.statPoints = Math.max(0, maxSt - spentSt);
+      }
+
       this.recalcMaxHp();
       this.player.hp = this.player.maxHp;
-      this.addWeapon(charDef.startWeapon);
 
       this.state = 'playing';
       RS.audio.startBgm(stageDef.id >= 2 ? 'boss' : 'field');
@@ -328,6 +359,22 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       if (statId === 'hp') {
         this.recalcMaxHp();
       }
+      RS.audio.playClick();
+      if (this.callbacks.onHudUpdate) this.callbacks.onHudUpdate(this);
+      return true;
+    }
+
+    resetAllocatedStats() {
+      const p = this.player;
+      if (!p) return false;
+      let refunded = 0;
+      for (const k in p.allocatedStats) {
+        refunded += p.allocatedStats[k] || 0;
+        p.allocatedStats[k] = 0;
+      }
+      if (refunded <= 0) return false;
+      p.statPoints += refunded;
+      this.recalcMaxHp();
       RS.audio.playClick();
       if (this.callbacks.onHudUpdate) this.callbacks.onHudUpdate(this);
       return true;
@@ -567,7 +614,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     }
 
     // --- WEAPON & PASSIVE MANAGEMENT ---
-    addWeapon(id) {
+    addWeapon(id, silent = false) {
       const def = DATA.WEAPONS[id];
       if (!def) return null;
       if (this.player.weapons[id]) {
@@ -577,8 +624,10 @@ window.RetroSurvivor = window.RetroSurvivor || {};
           // Auto-evolve immediately upon reaching max level (LV.8)!
           if (w.level >= def.maxLevel && def.evolveTo) {
             const evoDef = this.evolveWeapon(id);
-            RS.audio.playEvolution();
-            this.showBanner(`★ 스킬 각성! [${evoDef.name}] 업그레이드! ★`);
+            if (!silent) {
+              RS.audio.playEvolution();
+              this.showBanner(`★ 스킬 각성! [${evoDef.name}] 업그레이드! ★`);
+            }
             return evoDef;
           }
         }

@@ -340,6 +340,11 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     clears: 0,
     clearLevel: 1,
     clearExp: 0,
+    startBuild: {
+      skills: {},
+      mastery: 0,
+      stats: { hp: 0, might: 0, atkSpeed: 0, speed: 0, crit: 0, cooldown: 0 },
+    },
     upgrades: { hp: 0, might: 0, speed: 0, exp: 0, cooldown: 0, lifesteal: 0, greed: 0 },
     equipment: { weapon: null, armor: null, gloves: null, amulet: null, ring1: null, ring2: null },
     autoSell: { common: false, magic: false, rare: false },
@@ -362,10 +367,16 @@ window.RetroSurvivor = window.RetroSurvivor || {};
             eq.ring1 = eq.ring;
           }
           delete eq.ring;
+          const sb = parsed.startBuild || {};
           this.data = Object.assign({}, defaultSave, parsed, {
             upgrades: Object.assign({}, defaultSave.upgrades, parsed.upgrades || {}),
             equipment: eq,
             autoSell: Object.assign({}, defaultSave.autoSell, parsed.autoSell || {}),
+            startBuild: {
+              skills: Object.assign({}, sb.skills || {}),
+              mastery: sb.mastery || 0,
+              stats: Object.assign({}, defaultSave.startBuild.stats, sb.stats || {}),
+            },
           });
         } else {
           this.data = JSON.parse(JSON.stringify(defaultSave));
@@ -398,6 +409,68 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     },
     setPauseOnSkills(enabled) {
       this.data.pauseOnSkills = !!enabled;
+      this.persist();
+    },
+    getStartBudget() {
+      const lv = Math.max(1, this.data.clearLevel || 1);
+      const sb = this.data.startBuild || defaultSave.startBuild;
+      const totalSkills = lv - 1;
+      const totalStats = (lv - 1) * 3;
+      const usedSkills = Object.values(sb.skills || {}).reduce((s, v) => s + (v || 0), 0) + (sb.mastery || 0);
+      const usedStats = Object.values(sb.stats || {}).reduce((s, v) => s + (v || 0), 0);
+      return {
+        totalSkills,
+        totalStats,
+        usedSkills,
+        usedStats,
+        remainSkills: Math.max(0, totalSkills - usedSkills),
+        remainStats: Math.max(0, totalStats - usedStats),
+      };
+    },
+    spendStartSkill(skillId) {
+      const b = this.getStartBudget();
+      if (b.remainSkills <= 0) return false;
+      const sb = this.data.startBuild;
+      if (skillId === 'mastery') {
+        sb.mastery = (sb.mastery || 0) + 1;
+        this.persist();
+        return true;
+      }
+      const def = DATA.WEAPONS[skillId];
+      if (!def) return false;
+      // Check prerequisite
+      for (const br of DATA.SKILL_TREE) {
+        for (const node of br.nodes) {
+          if (node.id === skillId && node.reqId) {
+            const reqBase = node.reqId === 'multi_shot' ? 1 : 0;
+            const reqLv = reqBase + (sb.skills[node.reqId] || 0);
+            if (reqLv < node.reqLv) return false;
+          }
+        }
+      }
+      const baseLv = skillId === 'multi_shot' ? 1 : 0;
+      const curLv = baseLv + (sb.skills[skillId] || 0);
+      if (curLv >= def.maxLevel) return false;
+      sb.skills[skillId] = (sb.skills[skillId] || 0) + 1;
+      this.persist();
+      return true;
+    },
+    spendStartStat(statId, amount = 1) {
+      const b = this.getStartBudget();
+      if (b.remainStats <= 0) return false;
+      const spend = Math.min(amount, b.remainStats);
+      if (spend <= 0) return false;
+      this.data.startBuild.stats[statId] = (this.data.startBuild.stats[statId] || 0) + spend;
+      this.persist();
+      return true;
+    },
+    resetStartSkills() {
+      this.data.startBuild.skills = {};
+      this.data.startBuild.mastery = 0;
+      this.persist();
+    },
+    resetStartStats() {
+      this.data.startBuild.stats = { hp: 0, might: 0, atkSpeed: 0, speed: 0, crit: 0, cooldown: 0 };
       this.persist();
     },
     persist() {

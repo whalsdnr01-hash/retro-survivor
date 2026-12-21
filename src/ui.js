@@ -96,16 +96,36 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       const cur = save.data.clearExp || 0;
       const need = lv;
       const pct = Math.min(100, (cur / need) * 100);
-      const bonusSk = lv - 1;
-      const bonusSt = (lv - 1) * 3;
+      const b = save.getStartBudget();
       clearBox.innerHTML = `
         <div class="clear-exp-top">
-          <span>⭐ 시작 레벨 숙련도: LV.${lv} (시작 시 +${bonusSk} 스킬PT / +${bonusSt} 스탯PT)</span>
+          <span>⭐ 시작 레벨 숙련도: LV.${lv} (시작 시 +${b.totalSkills} 스킬PT / +${b.totalStats} 스탯PT)</span>
           <span>클리어 EXP: ${cur} / ${need}</span>
         </div>
         <div class="clear-exp-bar-bg"><div class="clear-exp-bar-fill" style="width:${pct}%"></div></div>
         <div class="clear-exp-desc">스테이지 클리어 시 자동 누적! (STAGE 1: +1 EXP · STAGE 2: +2 EXP · STAGE 3: +3 EXP | 필요 EXP: 1→2→3...→N)</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">
+          <button id="btn-open-preset-skills" class="pixel-btn sm-btn primary-btn">🌳 시작 스킬 미리 찍기 (${b.usedSkills}/${b.totalSkills})</button>
+          <button id="btn-open-preset-stats" class="pixel-btn sm-btn info-btn">📊 시작 스탯 미리 찍기 (${b.usedStats}/${b.totalStats})</button>
+          <button id="btn-reset-all-preset" class="pixel-btn sm-btn danger-btn">↺ 시작 빌드 전체 초기화</button>
+        </div>
       `;
+      $('btn-open-preset-skills').addEventListener('click', () => {
+        audio.playClick();
+        renderPresetSkillsModal();
+        $('modal-preset-skills').classList.remove('hidden');
+      });
+      $('btn-open-preset-stats').addEventListener('click', () => {
+        audio.playClick();
+        renderPresetStatsModal();
+        $('modal-preset-stats').classList.remove('hidden');
+      });
+      $('btn-reset-all-preset').addEventListener('click', () => {
+        audio.playClick();
+        save.resetStartSkills();
+        save.resetStartStats();
+        renderShop();
+      });
     }
     const grid = $('shop-grid');
     grid.innerHTML = '';
@@ -165,6 +185,133 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         renderStageSelect();
       });
       grid.appendChild(card);
+    });
+  }
+
+  function renderPresetSkillsModal() {
+    const b = save.getStartBudget();
+    const sb = save.data.startBuild;
+    $('preset-skill-pts').textContent = b.remainSkills;
+
+    const grid = $('preset-skill-grid');
+    grid.innerHTML = '';
+
+    DATA.SKILL_TREE.forEach((branch) => {
+      const col = document.createElement('div');
+      col.className = 'tree-branch';
+      col.innerHTML = `<div class="tree-branch-title" style="color:${branch.color}">${branch.branch}</div>`;
+
+      branch.nodes.forEach((node, idx) => {
+        const def = DATA.WEAPONS[node.id];
+        const evoDef = DATA.EVOLUTIONS[def.evolveTo];
+        const baseLv = node.id === 'multi_shot' ? 1 : 0;
+        const lv = baseLv + ((sb.skills && sb.skills[node.id]) || 0);
+        const evolved = lv >= def.maxLevel;
+
+        let unlocked = true;
+        if (node.reqId) {
+          const reqBase = node.reqId === 'multi_shot' ? 1 : 0;
+          const reqLv = reqBase + ((sb.skills && sb.skills[node.reqId]) || 0);
+          unlocked = reqLv >= node.reqLv;
+        }
+        const canUpgrade = unlocked && !evolved && b.remainSkills > 0;
+
+        if (idx > 0) {
+          const arrow = document.createElement('div');
+          arrow.className = 'tree-arrow' + (unlocked ? ' unlocked' : '');
+          arrow.textContent = '➡';
+          col.appendChild(arrow);
+        }
+
+        const card = document.createElement('div');
+        card.className =
+          'tree-node' +
+          (!unlocked ? ' locked' : '') +
+          (lv > 0 && !evolved ? ' active' : '') +
+          (evolved ? ' evolved maxed' : '');
+
+        const iconKey = evolved ? evoDef.icon : def.icon;
+        const title = evolved ? `★ ${evoDef.name}` : def.name;
+        const lvText = evolved ? '★ 각성 완료 (MAX)' : `LV.${lv} / ${def.maxLevel}`;
+        const reqDef = node.reqId ? DATA.WEAPONS[node.reqId] : null;
+
+        card.innerHTML = `
+          <div class="tree-node-top">
+            <img src="${sprites.getIconDataUrl(iconKey, 3)}" alt="" />
+            <div>
+              <div class="tree-node-name">${title}</div>
+              <div class="tree-node-lv">${lvText}</div>
+            </div>
+          </div>
+          <div class="tree-node-desc">${evolved ? evoDef.desc : (lv === 0 ? def.desc : (def.levelUps[lv] || def.desc))}</div>
+          ${!unlocked && reqDef ? `<div class="tree-node-req">🔒 선행: ${reqDef.name} LV.${node.reqLv} 필요</div>` : ''}
+          ${canUpgrade ? `<div style="margin-top:6px;text-align:right;"><span class="choice-badge" style="background:#2f8f46;">클릭하여 미리 찍기 (-1 PT)</span></div>` : ''}
+        `;
+
+        if (unlocked && !evolved) {
+          card.addEventListener('click', () => {
+            if (save.spendStartSkill(node.id)) {
+              audio.playClick();
+              renderPresetSkillsModal();
+            }
+          });
+        }
+        col.appendChild(card);
+      });
+      grid.appendChild(col);
+    });
+
+    const bar = $('preset-mastery-bar');
+    bar.innerHTML = `
+      <div>
+        <div style="font-size:14px;font-weight:900;color:#ffd93b;">★ 궁수의 극의 (LV.${sb.mastery || 0})</div>
+        <div style="font-size:12px;color:#c7cce0;">모든 스킬 공격력 +8% · 공격 속도 +4% / 레벨</div>
+      </div>
+      <button id="btn-preset-mastery" class="pixel-btn gold-btn sm-btn" ${b.remainSkills < 1 ? 'disabled' : ''}>+1 강화 (-1 PT)</button>
+    `;
+    $('btn-preset-mastery').addEventListener('click', () => {
+      if (save.spendStartSkill('mastery')) {
+        audio.playClick();
+        renderPresetSkillsModal();
+      }
+    });
+  }
+
+  function renderPresetStatsModal() {
+    const b = save.getStartBudget();
+    const stData = save.data.startBuild.stats || {};
+    $('preset-stat-pts').textContent = b.remainStats;
+
+    const list = $('preset-stat-list');
+    list.innerHTML = '';
+    DATA.STAT_DEFS.forEach((st) => {
+      const lv = stData[st.id] || 0;
+      const row = document.createElement('div');
+      row.className = 'stat-row';
+      row.innerHTML = `
+        <img src="${sprites.getIconDataUrl(st.icon, 2)}" alt="" />
+        <div class="stat-row-info">
+          <div class="stat-row-name">${st.name} <span class="stat-row-lv">LV.${lv}</span></div>
+          <div class="stat-row-desc">${st.desc}</div>
+        </div>
+        <div class="stat-row-btns">
+          <button class="pixel-btn sm-btn primary-btn btn-p-1" ${b.remainStats < 1 ? 'disabled' : ''}>+1</button>
+          <button class="pixel-btn sm-btn gold-btn btn-p-5" ${b.remainStats < 1 ? 'disabled' : ''}>+5</button>
+        </div>
+      `;
+      row.querySelector('.btn-p-1').addEventListener('click', () => {
+        if (save.spendStartStat(st.id, 1)) {
+          audio.playClick();
+          renderPresetStatsModal();
+        }
+      });
+      row.querySelector('.btn-p-5').addEventListener('click', () => {
+        if (save.spendStartStat(st.id, 5)) {
+          audio.playClick();
+          renderPresetStatsModal();
+        }
+      });
+      list.appendChild(row);
     });
   }
 
@@ -912,6 +1059,27 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       audio.playClick();
       $('modal-shop').classList.add('hidden');
       updateMetaStats();
+    });
+
+    $('btn-close-preset-skills').addEventListener('click', () => {
+      audio.playClick();
+      $('modal-preset-skills').classList.add('hidden');
+      renderShop();
+    });
+    $('btn-preset-reset-skills').addEventListener('click', () => {
+      audio.playClick();
+      save.resetStartSkills();
+      renderPresetSkillsModal();
+    });
+    $('btn-close-preset-stats').addEventListener('click', () => {
+      audio.playClick();
+      $('modal-preset-stats').classList.add('hidden');
+      renderShop();
+    });
+    $('btn-preset-reset-stats').addEventListener('click', () => {
+      audio.playClick();
+      save.resetStartStats();
+      renderPresetStatsModal();
     });
 
     $('btn-codex').addEventListener('click', () => {

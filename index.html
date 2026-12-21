@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>8-BIT QUEST SURVIVORS</title>
-  <link rel="stylesheet" href="style.css?v=stage3" />
+  <link rel="stylesheet" href="style.css?v=preset2" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -247,6 +247,36 @@
     </div>
   </div>
 
+  <!-- START BUILD PRESET MODALS (From Shop Clear Mastery Box) -->
+  <div id="modal-preset-skills" class="overlay-screen hidden" style="z-index:30;">
+    <div class="pixel-panel modal-panel wide-panel">
+      <div class="modal-header">
+        <h2>🌳 시작 스킬 미리 찍기</h2>
+        <div class="gold-text modal-gold">남은 시작 스킬: <strong id="preset-skill-pts">0</strong> PT</div>
+      </div>
+      <div id="preset-skill-grid" class="skill-tree-grid"></div>
+      <div id="preset-mastery-bar" class="skill-mastery-bar"></div>
+      <div class="modal-footer" style="display:flex;justify-content:center;gap:10px;">
+        <button id="btn-preset-reset-skills" class="pixel-btn danger-btn">↺ 스킬 초기화</button>
+        <button id="btn-close-preset-skills" class="pixel-btn primary-btn">완료</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-preset-stats" class="overlay-screen hidden" style="z-index:30;">
+    <div class="pixel-panel modal-panel">
+      <div class="modal-header">
+        <h2>📊 시작 스탯 미리 찍기</h2>
+        <div class="gold-text modal-gold">남은 시작 스탯: <strong id="preset-stat-pts">0</strong> PT</div>
+      </div>
+      <div id="preset-stat-list" class="stats-alloc-list" style="margin-bottom:14px;"></div>
+      <div class="modal-footer" style="display:flex;justify-content:center;gap:10px;">
+        <button id="btn-preset-reset-stats" class="pixel-btn danger-btn">↺ 스탯 초기화</button>
+        <button id="btn-close-preset-stats" class="pixel-btn primary-btn">완료</button>
+      </div>
+    </div>
+  </div>
+
   <!-- PAUSE MODAL -->
   <div id="modal-pause" class="overlay-screen hidden">
     <div class="pixel-panel modal-panel sm-panel">
@@ -287,10 +317,10 @@
   </div>
 
   <!-- Scripts loaded in order so index.html works directly via file:// without CORS issues -->
-  <script src="src/audio.js?v=stage3"></script>
-  <script src="src/sprites.js?v=stage3"></script>
-  <script src="src/data.js?v=stage3"></script>
-  <script src="src/game.js?v=stage3"></script>
-  <script src="src/ui.js?v=stage3"></script>
+  <script src="src/audio.js?v=preset2"></script>
+  <script src="src/sprites.js?v=preset2"></script>
+  <script src="src/data.js?v=preset2"></script>
+  <script src="src/game.js?v=preset2"></script>
+  <script src="src/ui.js?v=preset2"></script>
 </body>
 </html>
