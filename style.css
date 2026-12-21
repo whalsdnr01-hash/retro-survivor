@@ -21,6 +21,7 @@ body {
   height: 100vh;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
+  touch-action: none;
 }
 
 .hidden {
@@ -1491,6 +1492,227 @@ body {
 
 #modal-skills.non-blocking .skills-panel:hover {
   opacity: 0.94;
+}
+
+/* =================================================================
+   MOBILE RESPONSIVE LAYOUT (Auto-activates on phones / <= 768px)
+   ================================================================= */
+.mobile-only {
+  display: none;
+}
+
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  .desktop-only {
+    display: none !important;
+  }
+  .mobile-only {
+    display: inline-block;
+  }
+
+  /* Title Screen Mobile */
+  .overlay-screen {
+    padding: 8px;
+    align-items: flex-start;
+  }
+
+  .pixel-panel {
+    padding: 14px 12px;
+    max-height: 94vh;
+    margin: auto 0;
+  }
+
+  .game-title {
+    font-size: 26px;
+    margin-bottom: 10px;
+  }
+
+  .meta-bar {
+    gap: 6px 10px;
+    padding: 8px 10px;
+    font-size: 11px;
+    margin-bottom: 12px;
+  }
+
+  .char-card {
+    padding: 10px;
+  }
+
+  .char-sprite-img {
+    width: 44px;
+    height: 44px;
+  }
+
+  .stage-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .stage-card {
+    padding: 10px;
+  }
+
+  .title-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .title-actions .lg-btn {
+    grid-column: 1 / -1;
+    padding: 12px;
+    font-size: 16px;
+  }
+
+  /* In-Game HUD Mobile: Compact Top + Thumb-Friendly Bottom Dock */
+  .hud-top-row {
+    padding: 6px 8px;
+    gap: 4px;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
+
+  .inv-slot {
+    width: 26px;
+    height: 26px;
+  }
+
+  .inv-slot img {
+    width: 20px;
+    height: 20px;
+  }
+
+  .inv-slot .slot-lv {
+    font-size: 8px;
+  }
+
+  .timer-badge {
+    font-size: 15px;
+    padding: 3px 8px;
+  }
+
+  .hud-goal {
+    font-size: 9px;
+  }
+
+  .hud-right {
+    gap: 4px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .stat-badge {
+    font-size: 11px;
+    padding: 4px 6px;
+  }
+
+  /* Move Speed / Skills / Stats / Bag buttons to fixed Bottom Thumb Dock! */
+  #speed-ctrl,
+  #btn-skills-hud,
+  #btn-stats-hud,
+  #btn-inv-hud {
+    position: fixed;
+    bottom: 10px;
+    z-index: 15;
+    pointer-events: auto;
+  }
+
+  #speed-ctrl {
+    left: 8px;
+  }
+
+  #btn-skills-hud {
+    right: 142px;
+    padding: 7px 8px;
+    font-size: 12px;
+  }
+
+  #btn-stats-hud {
+    right: 74px;
+    padding: 7px 8px;
+    font-size: 12px;
+  }
+
+  #btn-inv-hud {
+    right: 8px;
+    padding: 7px 9px;
+    font-size: 12px;
+  }
+
+  /* Lift Player HP bar above the Mobile Bottom Dock */
+  .player-hp-hud {
+    bottom: 56px;
+    width: min(340px, 92vw);
+    padding: 5px 10px 6px;
+  }
+
+  .hp-hud-header {
+    font-size: 11px;
+    margin-bottom: 3px;
+  }
+
+  .hp-hud-text {
+    font-size: 13px;
+  }
+
+  .hp-bar-outer {
+    height: 12px;
+  }
+
+  .loot-toast {
+    bottom: 112px;
+    font-size: 11px;
+    max-width: 92vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Modals full-width centered on mobile */
+  #modal-stats,
+  #modal-skills {
+    justify-content: center;
+    padding: 10px 8px 66px 8px;
+  }
+
+  .stats-panel,
+  .skills-panel,
+  .inv-panel,
+  .wide-panel {
+    width: 96vw;
+    padding: 12px;
+  }
+
+  .tree-branch {
+    grid-template-columns: 1fr 16px 1fr;
+    padding: 6px;
+    gap: 4px;
+  }
+
+  .tree-node {
+    padding: 6px;
+  }
+
+  .tree-node-top img {
+    width: 28px;
+    height: 28px;
+  }
+
+  .tree-node-name {
+    font-size: 12px;
+  }
+
+  .tree-node-desc {
+    font-size: 10px;
+  }
+
+  .bag-grid {
+    gap: 5px;
+  }
+
+  .bag-cell img {
+    width: 30px;
+    height: 30px;
+  }
 }
 
 #modal-levelup.non-blocking .levelup-title {

@@ -16,7 +16,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       this.rafId = null;
 
       this.keys = {};
-      this.touchMove = { active: false, startX: 0, startY: 0, dx: 0, dy: 0 };
+      this.touchMove = { active: false, startX: 0, startY: 0, curX: 0, curY: 0, dx: 0, dy: 0 };
 
       this.resetEntities();
       this.bindInputs();
@@ -128,17 +128,23 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       // Touch drag joystick for mobile/tablet
       this.canvas.addEventListener('touchstart', (e) => {
         if (this.state !== 'playing') return;
+        e.preventDefault();
         const t = e.touches[0];
         this.touchMove.active = true;
         this.touchMove.startX = t.clientX;
         this.touchMove.startY = t.clientY;
+        this.touchMove.curX = t.clientX;
+        this.touchMove.curY = t.clientY;
         this.touchMove.dx = 0;
         this.touchMove.dy = 0;
-      }, { passive: true });
+      }, { passive: false });
 
       this.canvas.addEventListener('touchmove', (e) => {
         if (!this.touchMove.active) return;
+        e.preventDefault();
         const t = e.touches[0];
+        this.touchMove.curX = t.clientX;
+        this.touchMove.curY = t.clientY;
         const dx = t.clientX - this.touchMove.startX;
         const dy = t.clientY - this.touchMove.startY;
         const len = Math.hypot(dx, dy);
@@ -146,7 +152,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
           this.touchMove.dx = dx / len;
           this.touchMove.dy = dy / len;
         }
-      }, { passive: true });
+      }, { passive: false });
 
       this.canvas.addEventListener('touchend', () => {
         this.touchMove.active = false;
@@ -2440,9 +2446,36 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         ctx.lineWidth = 3;
         ctx.strokeRect((this.viewW - bw) / 2, 92, bw, 38);
         ctx.fillStyle = '#ffd93b';
-        ctx.font = 'bold 16px "Courier New", sans-serif';
+        ctx.font = 'bold 14px "Courier New", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(this.bannerText, this.viewW / 2, 117);
+        ctx.restore();
+      }
+
+      // 15. Mobile Virtual Joystick Overlay
+      if (this.touchMove.active) {
+        const sx2 = this.touchMove.startX;
+        const sy2 = this.touchMove.startY;
+        const maxR = 44;
+        const ddx = this.touchMove.curX - sx2;
+        const ddy = this.touchMove.curY - sy2;
+        const dlen = Math.hypot(ddx, ddy);
+        const kx = dlen > maxR ? sx2 + (ddx / dlen) * maxR : this.touchMove.curX;
+        const ky = dlen > maxR ? sy2 + (ddy / dlen) * maxR : this.touchMove.curY;
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+        ctx.fillStyle = 'rgba(20, 18, 29, 0.35)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(sx2, sy2, maxR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(255, 217, 59, 0.75)';
+        ctx.beginPath();
+        ctx.arc(kx, ky, 18, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
       }
     }

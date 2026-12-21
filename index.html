@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>8-BIT QUEST SURVIVORS</title>
-  <link rel="stylesheet" href="style.css?v=s3bal" />
+  <link rel="stylesheet" href="style.css?v=mobile1" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -97,7 +97,8 @@
       </div>
 
       <div class="controls-hint">
-        이동: <strong>WASD / 방향키</strong> · 스킬트리: <strong>T</strong> · 스탯창: <strong>C</strong> · 장비창: <strong>I</strong> · 배속: <strong>&lt; / &gt;</strong> · 일시정지: <strong>ESC / P</strong>
+        <span class="desktop-only">이동: <strong>WASD / 방향키</strong> · 스킬트리: <strong>T</strong> · 스탯창: <strong>C</strong> · 장비창: <strong>I</strong> · 배속: <strong>&lt; / &gt;</strong> · 일시정지: <strong>ESC / P</strong></span>
+        <span class="mobile-only">📱 <strong>화면 드래그</strong>로 이동 · 자동 공격 · 하단 버튼으로 스킬/스탯/장비/배속 조작</span>
       </div>
     </div>
   </div>
@@ -317,10 +318,10 @@
   </div>
 
   <!-- Scripts loaded in order so index.html works directly via file:// without CORS issues -->
-  <script src="src/audio.js?v=s3bal"></script>
-  <script src="src/sprites.js?v=s3bal"></script>
-  <script src="src/data.js?v=s3bal"></script>
-  <script src="src/game.js?v=s3bal"></script>
-  <script src="src/ui.js?v=s3bal"></script>
+  <script src="src/audio.js?v=mobile1"></script>
+  <script src="src/sprites.js?v=mobile1"></script>
+  <script src="src/data.js?v=mobile1"></script>
+  <script src="src/game.js?v=mobile1"></script>
+  <script src="src/ui.js?v=mobile1"></script>
 </body>
 </html>
