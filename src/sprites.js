@@ -1344,6 +1344,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       this.dataUrls = {};
       this.groundTile = null;
       this.dungeonTile = null;
+      this.iceTile = null;
       this.init();
     }
 
@@ -1359,6 +1360,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       }
       this.groundTile = this.createGroundTile();
       this.dungeonTile = this.createDungeonTile();
+      this.iceTile = this.createIceTile();
     }
 
     createGroundTile() {
@@ -1443,6 +1445,48 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       ctx.fillStyle = '#ff7b26';
       ctx.fillRect(24, 48, 4, 4);
       ctx.fillRect(94, 84, 6, 4);
+
+      return c;
+    }
+
+    createIceTile() {
+      // 128x128 frozen glacier & snow-covered citadel tile for STAGE 3
+      const size = 128;
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext('2d');
+
+      // Deep frost slate base
+      ctx.fillStyle = '#1b3554';
+      ctx.fillRect(0, 0, size, size);
+
+      // Frozen stone slabs
+      ctx.fillStyle = '#132740';
+      for (let y = 0; y < size; y += 32) {
+        ctx.fillRect(0, y, size, 4);
+      }
+      for (let row = 0; row < 4; row++) {
+        const offset = (row % 2) * 32;
+        for (let x = offset; x < size; x += 64) {
+          ctx.fillRect(x, row * 32, 4, 32);
+        }
+      }
+
+      // Icy sheen patches
+      ctx.fillStyle = '#29517a';
+      [[8, 8], [72, 12], [38, 40], [100, 44], [14, 72], [80, 104]].forEach(([x, y]) => {
+        ctx.fillRect(x, y, 20, 8);
+      });
+
+      // Snowdrifts & frost crystals
+      ctx.fillStyle = '#7bd3ff';
+      ctx.fillRect(24, 24, 8, 4);
+      ctx.fillRect(92, 68, 12, 4);
+      ctx.fillStyle = '#e8f7ff';
+      ctx.fillRect(26, 20, 4, 4);
+      ctx.fillRect(56, 88, 8, 4);
+      ctx.fillRect(108, 28, 4, 4);
 
       return c;
     }

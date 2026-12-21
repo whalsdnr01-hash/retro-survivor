@@ -27,6 +27,8 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     $('meta-time').textContent = formatTime(save.data.bestTime);
     $('meta-kills').textContent = save.data.bestKills;
     $('meta-clears').textContent = save.data.clears;
+    const clearLv = save.data.clearLevel || 1;
+    if ($('meta-startlv')) $('meta-startlv').textContent = `LV.${clearLv}`;
     const eqCount = Object.values(save.data.equipment || {}).filter(Boolean).length;
     const avgIlv = RS.loot.getAverageItemLevel(save.data.equipment);
     if ($('meta-equip')) $('meta-equip').textContent = `${eqCount}/6 (평균 iLv ${avgIlv})`;
@@ -68,12 +70,12 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     grid.innerHTML = '';
     DATA.STAGES.forEach((st) => {
       const card = document.createElement('div');
-      const isHard = st.id >= 2;
-      card.className = 'stage-card' + (isHard ? ' hard' : '') + (st.id === selectedStageId ? ' selected' : '');
+      const tierCls = st.id >= 3 ? 'hell' : st.id === 2 ? 'hard' : '';
+      card.className = 'stage-card' + (tierCls ? ` ${tierCls}` : '') + (st.id === selectedStageId ? ' selected' : '');
       card.innerHTML = `
         <div class="stage-top">
           <span class="stage-name">${st.name}</span>
-          <span class="stage-badge ${isHard ? 'hard' : ''}">${st.badge}</span>
+          <span class="stage-badge ${tierCls}">${st.badge}</span>
         </div>
         <div class="stage-desc">${st.desc}</div>
       `;
@@ -88,6 +90,23 @@ window.RetroSurvivor = window.RetroSurvivor || {};
 
   function renderShop() {
     updateMetaStats();
+    const clearBox = $('clear-exp-box');
+    if (clearBox) {
+      const lv = save.data.clearLevel || 1;
+      const cur = save.data.clearExp || 0;
+      const need = lv;
+      const pct = Math.min(100, (cur / need) * 100);
+      const bonusSk = lv - 1;
+      const bonusSt = (lv - 1) * 3;
+      clearBox.innerHTML = `
+        <div class="clear-exp-top">
+          <span>⭐ 시작 레벨 숙련도: LV.${lv} (시작 시 +${bonusSk} 스킬PT / +${bonusSt} 스탯PT)</span>
+          <span>클리어 EXP: ${cur} / ${need}</span>
+        </div>
+        <div class="clear-exp-bar-bg"><div class="clear-exp-bar-fill" style="width:${pct}%"></div></div>
+        <div class="clear-exp-desc">스테이지 클리어 시 자동 누적! (STAGE 1: +1 EXP · STAGE 2: +2 EXP · STAGE 3: +3 EXP | 필요 EXP: 1→2→3...→N)</div>
+      `;
+    }
     const grid = $('shop-grid');
     grid.innerHTML = '';
     DATA.SHOP_UPGRADES.forEach((u) => {
@@ -131,12 +150,12 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     grid.innerHTML = '';
     DATA.STAGES.forEach((st) => {
       const card = document.createElement('div');
-      const isHard = st.id >= 2;
-      card.className = 'stage-card' + (isHard ? ' hard' : '') + (st.id === selectedStageId ? ' selected' : '');
+      const tierCls = st.id >= 3 ? 'hell' : st.id === 2 ? 'hard' : '';
+      card.className = 'stage-card' + (tierCls ? ` ${tierCls}` : '') + (st.id === selectedStageId ? ' selected' : '');
       card.innerHTML = `
         <div class="stage-top">
           <span class="stage-name">${st.name}</span>
-          <span class="stage-badge ${isHard ? 'hard' : ''}">${st.badge}</span>
+          <span class="stage-badge ${tierCls}">${st.badge}</span>
         </div>
         <div class="stage-desc">${st.desc}</div>
       `;
@@ -506,12 +525,18 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     title.textContent = summary.victory ? '🏆 VICTORY! 마왕 토벌! 🏆' : '💀 GAME OVER 💀';
     title.className = 'result-title ' + (summary.victory ? 'victory' : 'gameover');
 
+    const clearExpHtml = summary.clearExpRes
+      ? `<div style="color:#4ee8ff;">⭐ 클리어 경험치: <strong>+${summary.clearExpRes.gained} EXP</strong> (시작 레벨 LV.${summary.clearExpRes.afterLv}${summary.clearExpRes.afterLv > summary.clearExpRes.beforeLv ? ' LEVEL UP!' : ''} · ${summary.clearExpRes.curExp}/${summary.clearExpRes.needExp})</div>`
+      : '';
+
     $('result-stats').innerHTML = `
+      <div>스테이지: <strong>${summary.stageName || 'STAGE 1'}</strong></div>
       <div>캐릭터: <strong>${summary.charName}</strong></div>
       <div>생존 시간: <strong>${formatTime(summary.time)}</strong></div>
       <div>처치 몬스터: <strong>${summary.kills}마리</strong></div>
       <div>도달 레벨: <strong>LV.${summary.level}</strong></div>
       <div class="gold-text">획득 골드: <strong>+${summary.gold}G</strong> (보유: ${save.data.gold}G)</div>
+      ${clearExpHtml}
     `;
     $('modal-result').classList.remove('hidden');
   }

@@ -41,6 +41,8 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       this.lightnings = [];
       this.chainArcs = [];
       this.arrowRains = [];
+      this.hazards = [];
+      this.hazardTimer = 2.5;
       this.explosions = [];
       this.gems = [];
       this.pickups = [];
@@ -163,6 +165,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       this.stage = stageDef;
 
       const maxHp = charDef.maxHp + (up.hp || 0) * 20;
+      const startLv = Math.max(1, RS.save.data.clearLevel || 1);
       this.player = {
         charDef,
         x: 0,
@@ -181,9 +184,9 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         baseLifesteal: (up.lifesteal || 0) * 1.5,
         baseCrit: charDef.crit,
         greedMult: 1 + (up.greed || 0) * 0.2,
-        level: 1,
+        level: startLv,
         exp: 0,
-        expNext: 12,
+        expNext: Math.floor(12 + startLv * 9 + Math.pow(startLv, 1.38) * 2.5),
         invuln: 0,
         flashTimer: 0,
         animTimer: 0,
@@ -191,9 +194,9 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         radius: 14,
         weapons: {}, // id -> { level, evolved: bool, evolvedId: string|null, cdTimer: number }
         passives: {},
-        skillPoints: 0,
+        skillPoints: startLv - 1,
         masteryLevel: 0,
-        statPoints: 0,
+        statPoints: (startLv - 1) * 3,
         allocatedStats: { hp: 0, might: 0, atkSpeed: 0, speed: 0, crit: 0, cooldown: 0 },
         equipment: JSON.parse(JSON.stringify(RS.save.data.equipment || { weapon: null, armor: null, gloves: null, amulet: null, ring1: null, ring2: null })),
         inventory: [], // max 20 Diablo-style loot items
@@ -486,7 +489,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       let totalGold = 0;
       for (let i = p.inventory.length - 1; i >= 0; i--) {
         const it = p.inventory[i];
-        if (it.rarity !== 'legendary' && auto[it.rarity]) {
+        if (it.rarity !== 'legendary' && it.rarity !== 'mythic' && auto[it.rarity]) {
           p.inventory.splice(i, 1);
           totalGold += Math.round(it.sellGold * this.getGreedMult());
           soldCount++;
@@ -840,57 +843,89 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       // Special timed events & Elite Bosses (scaled by Stage)
       const st = this.stage || DATA.STAGES[0];
       const isHard = st.id >= 2;
+      const isHell = st.id >= 3;
 
+      // STAGE 3 Hell Mode: Periodic Frost Meteor Hazard Zones!
+      if (isHell) {
+        this.hazardTimer -= dt;
+        if (this.hazardTimer <= 0) {
+          this.hazardTimer = Math.max(2.2, 4.2 - (t / 60) * 0.18);
+          const count = t > 300 ? 3 : 2;
+          for (let h = 0; h < count; h++) {
+            const ang = Math.random() * Math.PI * 2;
+            const dist = h === 0 ? 45 + Math.random() * 55 : 100 + Math.random() * 140;
+            this.hazards.push({
+              x: this.player.x + Math.cos(ang) * dist,
+              y: this.player.y + Math.sin(ang) * dist,
+              radius: 66,
+              delay: 1.25,
+              maxDelay: 1.25,
+              damage: Math.round(32 * st.dmgMult),
+            });
+          }
+        }
+      }
+
+      // STAGE 3 Extra Elite Boss Rush at 1:30, 4:30, 7:30 (every 1.5 minutes total!)
+      if (isHell && t >= 90 && !this.triggeredEvents.hellBoss1) {
+        this.triggeredEvents.hellBoss1 = true;
+        this.showBanner('❄ [서리 성채] 엘리트 보스 러시 1파!');
+        this.spawnEnemy('kingslime', 0.9);
+        this.spawnEnemy('kingslime', 0.95);
+      }
       if (t >= 120 && !this.triggeredEvents.ev2m) {
         this.triggeredEvents.ev2m = true;
-        this.showBanner(isHard ? '⚠ [심연] 스켈레톤 군단 포위망!' : '⚠ 슬라임 대군 포위망!');
-        this.spawnRing(isHard ? 'skeleton' : 'slime', isHard ? 56 : 48, 360);
+        this.showBanner(isHell ? '❄ [서리 성채] 다크 나이트 빙결 군단!' : isHard ? '⚠ [심연] 스켈레톤 군단 포위망!' : '⚠ 슬라임 대군 포위망!');
+        this.spawnRing(isHell ? 'darkknight' : isHard ? 'skeleton' : 'slime', isHell ? 52 : isHard ? 56 : 48, 360);
       }
       if (t >= 150 && !this.triggeredEvents.boss1) {
         this.triggeredEvents.boss1 = true;
-        this.showBanner(isHard ? '👑 [심연] 엘리트 보스 2체 동시 출현!' : '👑 엘리트 보스 [킹 슬라임] 출현!');
+        this.showBanner(isHell ? '👑 [서리 성채] 엘리트 보스 2체 출현!' : isHard ? '👑 [심연] 엘리트 보스 2체 동시 출현!' : '👑 엘리트 보스 [킹 슬라임] 출현!');
         this.spawnEnemy('kingslime', 1.0);
         if (isHard) this.spawnEnemy('kingslime', 1.15);
       }
       if (t >= 240 && !this.triggeredEvents.ev4m) {
         this.triggeredEvents.ev4m = true;
-        this.showBanner(isHard ? '⚠ [심연] 오크 광전사 돌격대!' : '⚠ 고블린 돌격대 출현!');
+        this.showBanner(isHard ? '⚠ 오크 광전사 돌격대!' : '⚠ 고블린 돌격대 출현!');
         this.spawnRing(isHard ? 'orc' : 'goblin', isHard ? 58 : 52, 390);
       }
       if (t >= 300 && !this.triggeredEvents.boss2) {
         this.triggeredEvents.boss2 = true;
-        this.showBanner(isHard ? '👑 [심연] 강화 엘리트 보스 2체 출현!' : '👑 엘리트 보스 [강화 킹 슬라임] 출현!');
+        this.showBanner(isHell ? '👑 [서리 성채] 강화 엘리트 보스 3체 러시!' : isHard ? '👑 [심연] 강화 엘리트 보스 2체 출현!' : '👑 엘리트 보스 [강화 킹 슬라임] 출현!');
         this.spawnEnemy('kingslime', 1.7);
         if (isHard) this.spawnEnemy('kingslime', 1.9);
+        if (isHell) this.spawnEnemy('kingslime', 2.0);
       }
       if (t >= 360 && !this.triggeredEvents.ev6m) {
         this.triggeredEvents.ev6m = true;
-        this.showBanner(isHard ? '⚠ [심연] 다크 나이트 탄막 군단!' : '⚠ 동굴 박쥐 떼 습격!');
-        this.spawnRing(isHard ? 'darkknight' : 'bat', isHard ? 44 : 68, 400);
+        this.showBanner(isHard ? '⚠ 다크 나이트 탄막 군단!' : '⚠ 동굴 박쥐 떼 습격!');
+        this.spawnRing(isHard ? 'darkknight' : 'bat', isHard ? 48 : 68, 400);
       }
       if (t >= 450 && !this.triggeredEvents.boss3) {
         this.triggeredEvents.boss3 = true;
-        this.showBanner('👑 엘리트 보스 [대왕 킹 슬라임] 출현!');
+        this.showBanner(isHell ? '👑 [서리 성채] 대왕 보스 3체 출현!' : '👑 엘리트 보스 [대왕 킹 슬라임] 출현!');
         this.spawnEnemy('kingslime', 2.5);
         if (isHard) this.spawnEnemy('kingslime', 2.8);
+        if (isHell) this.spawnEnemy('kingslime', 3.0);
       }
       if (t >= 480 && !this.triggeredEvents.ev8m) {
         this.triggeredEvents.ev8m = true;
-        this.showBanner(isHard ? '⚠ [심연] 암흑 기사단 총공세!' : '⚠ 오크 군단 총공세!');
-        this.spawnRing(isHard ? 'darkknight' : 'orc', isHard ? 56 : 44, 410);
+        this.showBanner(isHard ? '⚠ 암흑 기사단 총공세!' : '⚠ 오크 군단 총공세!');
+        this.spawnRing(isHard ? 'darkknight' : 'orc', isHard ? 58 : 44, 410);
       }
       if (t >= 540 && !this.triggeredEvents.boss4) {
         this.triggeredEvents.boss4 = true;
         this.showBanner('👑 마지막 엘리트 보스 출현!');
         this.spawnEnemy('kingslime', 3.2);
         if (isHard) this.spawnEnemy('kingslime', 3.5);
+        if (isHell) this.spawnEnemy('kingslime', 3.8);
       }
       if (t >= DATA.TARGET_TIME && !this.triggeredEvents.finalBoss) {
         this.triggeredEvents.finalBoss = true;
-        this.showBanner(isHard ? '🔥 최종 보스 [심연의 홍련 드래곤] 강림!' : '🔥 최종 보스 [마왕 레드 드래곤] 강림! 처치하라!');
+        this.showBanner(isHell ? '❄🔥 최종 보스 [절대영도 서리 황제 드래곤] 강림!' : isHard ? '🔥 최종 보스 [심연의 홍련 드래곤] 강림!' : '🔥 최종 보스 [마왕 레드 드래곤] 강림! 처치하라!');
         RS.audio.startBgm('boss');
         this.triggerShake(0.6, 10);
-        this.finalBoss = this.spawnEnemy('dragon', isHard ? 1.15 : 1.0);
+        this.finalBoss = this.spawnEnemy('dragon', isHell ? 1.35 : isHard ? 1.15 : 1.0);
       }
 
       // Regular enemy waves (scaled by Stage hordeMult)
@@ -1327,12 +1362,14 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       }
 
       if (e.isElite) {
-        // Grant EXP immediately + Drop Treasure Chest + 2 Rare/Legendary gear + Auto-trigger Magnet!
+        // Grant EXP immediately + Drop Treasure Chest + 2 Rare/Legendary/Mythic gear + Auto-trigger Magnet!
+        const allowMythic = !!(this.stage && this.stage.allowMythic);
         this.gainExp(e.exp);
         RS.audio.playGem();
         this.pickups.push({ kind: 'chest', x: e.x, y: e.y, radius: 20, bob: 0 });
-        this.spawnLootDrop(e.x - 32, e.y + 12, 'rare');
-        this.spawnLootDrop(e.x + 32, e.y + 12, Math.random() < 0.45 ? 'legendary' : 'rare');
+        this.spawnLootDrop(e.x - 32, e.y + 12, allowMythic ? 'legendary' : 'rare');
+        const secondRar = allowMythic && Math.random() < 0.25 ? 'mythic' : (Math.random() < 0.45 ? 'legendary' : 'rare');
+        this.spawnLootDrop(e.x + 32, e.y + 12, secondRar);
         // Auto-activate global magnet immediately on boss kill!
         RS.audio.playMagnet();
         this.gems.forEach((g) => (g.magnetized = true));
@@ -1361,10 +1398,14 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     spawnLootDrop(x, y, forcedMinRarity = null) {
       if (this.lootDrops.length > 24) this.lootDrops.shift();
       const legBonus = this.stage ? this.stage.legBonus : 0;
-      const item = RS.loot.generate(this.elapsed / 60, forcedMinRarity, legBonus);
+      const allowMythic = !!(this.stage && this.stage.allowMythic);
+      const item = RS.loot.generate(this.elapsed / 60, forcedMinRarity, legBonus, allowMythic);
       this.lootDrops.push({ x, y, item, bob: Math.random() * 6, radius: 20 });
       RS.audio.playLootDrop(item.rarity);
-      if (item.rarity === 'legendary') {
+      if (item.rarity === 'mythic') {
+        this.showBanner(`★★ 신화 아이템 드랍! [${item.name}] ★★`);
+        this.triggerShake(0.35, 8);
+      } else if (item.rarity === 'legendary') {
         this.showBanner(`★ 전설 아이템 드랍! [${item.name}] ★`);
       }
     }
@@ -1754,7 +1795,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         }
         if (dist < drop.radius + p.radius + 10) {
           const autoSell = RS.save.data.autoSell || {};
-          if (drop.item.rarity !== 'legendary' && autoSell[drop.item.rarity]) {
+          if (drop.item.rarity !== 'legendary' && drop.item.rarity !== 'mythic' && autoSell[drop.item.rarity]) {
             this.lootDrops.splice(i, 1);
             const goldGain = Math.round(drop.item.sellGold * this.getGreedMult());
             this.runGold += goldGain;
@@ -1883,6 +1924,19 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         this.explosions[i].life -= dt;
         if (this.explosions[i].life <= 0) this.explosions.splice(i, 1);
       }
+      // STAGE 3 Frost Hazard Zones
+      for (let i = this.hazards.length - 1; i >= 0; i--) {
+        const hz = this.hazards[i];
+        hz.delay -= dt;
+        if (hz.delay <= 0) {
+          this.hazards.splice(i, 1);
+          this.explosions.push({ x: hz.x, y: hz.y, radius: hz.radius, life: 0.3, maxLife: 0.3, color: '#4ee8ff' });
+          RS.audio.playThunder();
+          if (Math.hypot(this.player.x - hz.x, this.player.y - hz.y) <= hz.radius + this.player.radius - 4) {
+            this.hurtPlayer(hz.damage);
+          }
+        }
+      }
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const pt = this.particles[i];
         pt.life -= dt;
@@ -1910,19 +1964,26 @@ window.RetroSurvivor = window.RetroSurvivor || {};
 
     finalizeRun(isVictory) {
       const bonus = isVictory ? 250 : Math.floor(this.elapsed * 0.25);
-      const totalGold = Math.round((this.runGold + bonus) * this.player.greedMult);
+      const totalGold = Math.round((this.runGold + bonus) * this.getGreedMult());
       RS.save.addGold(totalGold);
       if (this.elapsed > RS.save.data.bestTime) RS.save.data.bestTime = Math.floor(this.elapsed);
       if (this.kills > RS.save.data.bestKills) RS.save.data.bestKills = this.kills;
-      if (isVictory) RS.save.data.clears++;
+      let clearExpRes = null;
+      if (isVictory) {
+        RS.save.data.clears++;
+        const rewardExp = this.stage ? (this.stage.clearExpReward || this.stage.id) : 1;
+        clearExpRes = RS.save.addClearExp(rewardExp);
+      }
       RS.save.persist();
       return {
         victory: isVictory,
+        stageName: this.stage ? this.stage.name : 'STAGE 1',
         time: this.elapsed,
         kills: this.kills,
         level: this.player.level,
         gold: totalGold,
         charName: this.player.charDef.name,
+        clearExpRes,
       };
     }
 
@@ -1960,8 +2021,9 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       const camX = p.x - this.viewW / 2 + sx;
       const camY = p.y - this.viewH / 2 + sy;
 
-      // 1. Tiled 8-bit Background (Meadow for Stage 1 / Volcanic Dungeon for Stage 2)
-      const tile = (this.stage && this.stage.tile === 'dungeon') ? RS.sprites.dungeonTile : RS.sprites.groundTile;
+      // 1. Tiled 8-bit Background (Meadow Stage 1 / Volcanic Stage 2 / Ice Citadel Stage 3)
+      const tileType = this.stage ? this.stage.tile : 'ground';
+      const tile = tileType === 'ice' ? RS.sprites.iceTile : tileType === 'dungeon' ? RS.sprites.dungeonTile : RS.sprites.groundTile;
       const tw = tile.width;
       const th = tile.height;
       const startX = -((Math.floor(camX) % tw + tw) % tw);
@@ -2009,15 +2071,15 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         const it = drop.item;
         const bobY = Math.sin(drop.bob) * 4;
 
-        // Vertical light pillar for Magic / Rare / Legendary!
+        // Vertical light pillar for Magic / Rare / Legendary / Mythic!
         if (it.rarity !== 'common') {
-          const beamH = it.rarity === 'legendary' ? 140 : it.rarity === 'rare' ? 95 : 55;
-          const beamW = it.rarity === 'legendary' ? 20 : 12;
+          const beamH = it.rarity === 'mythic' ? 195 : it.rarity === 'legendary' ? 140 : it.rarity === 'rare' ? 95 : 55;
+          const beamW = it.rarity === 'mythic' ? 26 : it.rarity === 'legendary' ? 20 : 12;
           const grad = ctx.createLinearGradient(drop.x, drop.y, drop.x, drop.y - beamH);
           grad.addColorStop(0, it.color);
           grad.addColorStop(1, 'rgba(0,0,0,0)');
           ctx.save();
-          ctx.globalAlpha = it.rarity === 'legendary' ? 0.58 : 0.36;
+          ctx.globalAlpha = it.rarity === 'mythic' ? 0.72 : it.rarity === 'legendary' ? 0.58 : 0.36;
           ctx.fillStyle = grad;
           ctx.fillRect(drop.x - beamW / 2, drop.y - beamH, beamW, beamH);
           ctx.restore();
@@ -2131,6 +2193,23 @@ window.RetroSurvivor = window.RetroSurvivor || {};
           ctx.lineTo(dr.x, ay);
           ctx.stroke();
         }
+        ctx.restore();
+      }
+
+      // 6.5 STAGE 3 Frost Hazard Warning Circles
+      for (let i = 0; i < this.hazards.length; i++) {
+        const hz = this.hazards[i];
+        const ratio = 1 - Math.max(0, hz.delay / hz.maxDelay);
+        ctx.save();
+        ctx.strokeStyle = '#ff3b5c';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(hz.x, hz.y, hz.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 59, 92, 0.28)';
+        ctx.beginPath();
+        ctx.arc(hz.x, hz.y, hz.radius * ratio, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
       }
 

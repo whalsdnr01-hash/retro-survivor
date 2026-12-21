@@ -350,12 +350,12 @@ body {
 /* Stage Select Cards */
 .stage-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 12px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
   margin-bottom: 18px;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 720px) {
   .stage-grid {
     grid-template-columns: 1fr;
   }
@@ -385,6 +385,54 @@ body {
   border-color: #ff4d4d;
   background: #361922;
   box-shadow: 0 0 14px rgba(255, 77, 77, 0.45);
+}
+
+.stage-card.hell.selected {
+  border-color: #ff3b8d;
+  background: #1a2442;
+  box-shadow: 0 0 16px rgba(255, 59, 141, 0.55);
+}
+
+.stage-badge.hell {
+  background: #c91868;
+}
+
+.clear-exp-box {
+  background: #12182b;
+  border: 2px solid #4ee8ff;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  text-align: left;
+}
+
+.clear-exp-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 900;
+  color: #4ee8ff;
+  margin-bottom: 6px;
+}
+
+.clear-exp-bar-bg {
+  width: 100%;
+  height: 12px;
+  background: #0a0c18;
+  border: 2px solid #35476e;
+  margin-bottom: 6px;
+}
+
+.clear-exp-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #2798ff, #4ee8ff);
+}
+
+.clear-exp-desc {
+  font-size: 11px;
+  color: #c7cce0;
 }
 
 .stage-top {
@@ -1493,6 +1541,11 @@ body {
   border-color: #ff8c26 !important;
   background: rgba(112, 48, 12, 0.45);
   box-shadow: inset 0 0 10px rgba(255, 140, 38, 0.45);
+}
+.rarity-mythic {
+  border-color: #ff3b8d !important;
+  background: rgba(110, 14, 58, 0.52);
+  box-shadow: inset 0 0 12px rgba(255, 59, 141, 0.65), 0 0 8px rgba(255, 59, 141, 0.45);
 }
 
 /* Item Detail Box */

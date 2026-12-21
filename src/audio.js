@@ -304,7 +304,20 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     // Diablo-style Loot Drop Chime!
     playLootDrop(rarity) {
       this.init();
-      if (rarity === 'legendary') {
+      if (rarity === 'mythic') {
+        // Grand Mythic celestial arpeggio!
+        const notes = ['C5', 'E5', 'G5', 'B5', 'D6', 'F#6', 'G6', 'C7'];
+        notes.forEach((n, i) => {
+          this.playFM(this.noteToFreq(n), 0.7, {
+            carrierType: 'sawtooth',
+            modRatio: 3.5,
+            modIndex: 260,
+            volume: 0.25,
+            startOffset: i * 0.05,
+            filterFreq: 6500,
+          });
+        });
+      } else if (rarity === 'legendary') {
         // Iconic radiant orchestral bell chord!
         const notes = ['C5', 'G5', 'B5', 'D6', 'G6'];
         notes.forEach((n, i) => {

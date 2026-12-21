@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>8-BIT QUEST SURVIVORS</title>
-  <link rel="stylesheet" href="style.css?v=avgilv" />
+  <link rel="stylesheet" href="style.css?v=stage3" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -79,6 +79,7 @@
         <div class="meta-item">⏱ 최고 생존: <strong id="meta-time">00:00</strong></div>
         <div class="meta-item">💀 최다 처치: <strong id="meta-kills">0</strong></div>
         <div class="meta-item">🏆 클리어: <strong id="meta-clears">0</strong>회</div>
+        <div class="meta-item" style="color:#4ee8ff;">⭐ 시작 레벨: <strong id="meta-startlv">LV.1</strong></div>
         <div class="meta-item" style="color:#ff9f43;">⚔ 장착 장비: <strong id="meta-equip">0/6 (평균 iLv 0)</strong></div>
       </div>
 
@@ -108,6 +109,7 @@
         <h2>💰 영구 강화 상점</h2>
         <div class="gold-text modal-gold">보유 골드: <strong id="shop-gold">0</strong>G</div>
       </div>
+      <div id="clear-exp-box" class="clear-exp-box"></div>
       <div id="shop-grid" class="shop-grid"></div>
       <div class="modal-footer">
         <button id="btn-close-shop" class="pixel-btn">닫기</button>
@@ -285,10 +287,10 @@
   </div>
 
   <!-- Scripts loaded in order so index.html works directly via file:// without CORS issues -->
-  <script src="src/audio.js?v=avgilv"></script>
-  <script src="src/sprites.js?v=avgilv"></script>
-  <script src="src/data.js?v=avgilv"></script>
-  <script src="src/game.js?v=avgilv"></script>
-  <script src="src/ui.js?v=avgilv"></script>
+  <script src="src/audio.js?v=stage3"></script>
+  <script src="src/sprites.js?v=stage3"></script>
+  <script src="src/data.js?v=stage3"></script>
+  <script src="src/game.js?v=stage3"></script>
+  <script src="src/ui.js?v=stage3"></script>
 </body>
 </html>

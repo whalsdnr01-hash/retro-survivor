@@ -19,7 +19,9 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         expMult: 1.0,
         lootMult: 1.0,
         legBonus: 0,
-        desc: '평화로운 초원 지대. 입문 및 기초 장비 파밍에 적합합니다.',
+        allowMythic: false,
+        clearExpReward: 1,
+        desc: '평화로운 초원 지대. 입문 및 기초 장비 파밍에 적합합니다. (클리어 경험치 +1)',
       },
       {
         id: 2,
@@ -34,7 +36,26 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         expMult: 1.5,
         lootMult: 2.0,
         legBonus: 0.1,
-        desc: '적 체력 2.8배 · 공격 1.8배 · 탄막 공격 추가! 대신 골드 2배 · 드랍 2배 · 전설 확률 대폭 상승!',
+        allowMythic: false,
+        clearExpReward: 2,
+        desc: '적 체력 2.8배 · 공격 1.8배 · 탄막 공격 추가! 골드 2배 · 드랍 2배 · 클리어 경험치 +2',
+      },
+      {
+        id: 3,
+        name: 'STAGE 3: 얼어붙은 서리 성채',
+        badge: 'HELL',
+        tile: 'ice',
+        hpMult: 6.0,
+        dmgMult: 2.6,
+        spdMult: 1.35,
+        hordeMult: 1.8,
+        goldMult: 3.5,
+        expMult: 2.2,
+        lootMult: 3.0,
+        legBonus: 0.2,
+        allowMythic: true,
+        clearExpReward: 3,
+        desc: '지옥 난이도(체력 6배·서리 장판·보스 러시)! ★신화 등급 장비 해금 · 골드 3.5배 · 클리어 경험치 +3',
       },
     ],
 
@@ -317,6 +338,8 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     bestTime: 0,
     bestKills: 0,
     clears: 0,
+    clearLevel: 1,
+    clearExp: 0,
     upgrades: { hp: 0, might: 0, speed: 0, exp: 0, cooldown: 0, lifesteal: 0, greed: 0 },
     equipment: { weapon: null, armor: null, gloves: null, amulet: null, ring1: null, ring2: null },
     autoSell: { common: false, magic: false, rare: false },
@@ -388,6 +411,19 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       this.data.gold += Math.floor(amount);
       this.persist();
     },
+    addClearExp(amount) {
+      if (!this.data.clearLevel || this.data.clearLevel < 1) this.data.clearLevel = 1;
+      if (typeof this.data.clearExp !== 'number') this.data.clearExp = 0;
+      const beforeLv = this.data.clearLevel;
+      this.data.clearExp += amount;
+      // 1->2 needs 1, 2->3 needs 2, 3->4 needs 3, ..., N->N+1 needs N
+      while (this.data.clearExp >= this.data.clearLevel) {
+        this.data.clearExp -= this.data.clearLevel;
+        this.data.clearLevel++;
+      }
+      this.persist();
+      return { gained: amount, beforeLv, afterLv: this.data.clearLevel, curExp: this.data.clearExp, needExp: this.data.clearLevel };
+    },
     getUpgradeCost(upgradeDef) {
       const lv = this.data.upgrades[upgradeDef.id] || 0;
       return upgradeDef.baseCost + lv * upgradeDef.costStep;
@@ -415,6 +451,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     magic: { id: 'magic', label: '매직', color: '#5aa9ff', affixes: 2, mult: 1.35, sellGold: 26 },
     rare: { id: 'rare', label: '레어', color: '#ffd93b', affixes: 3, mult: 1.75, sellGold: 55 },
     legendary: { id: 'legendary', label: '전설', color: '#ff8c26', affixes: 4, mult: 2.35, sellGold: 120 },
+    mythic: { id: 'mythic', label: '신화', color: '#ff3b8d', affixes: 5, mult: 3.2, sellGold: 260 },
   };
 
   const SLOTS = {
@@ -424,6 +461,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       icon: 'loot_weapon',
       bases: ['철제 장검', '룬 블레이드', '마법 지팡이', '엘프의 활', '전투 도끼'],
       legendaryNames: ['용살자의 대검', '별빛의 파멸검', '태양왕의 홀', '폭풍의 영혼궁'],
+      mythicNames: ['절대영도의 신궁', '성좌를 꿰뚫는 활', '창세신화의 천궁'],
       primaryPool: ['might', 'crit', 'cooldown', 'lifesteal'],
     },
     armor: {
@@ -432,6 +470,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       icon: 'loot_armor',
       bases: ['가죽 갑옷', '미스릴 흉갑', '기사의 판금', '대마법사 로브'],
       legendaryNames: ['불사조의 성갑', '티탄의 수호판금', '그림자 군주의 망토'],
+      mythicNames: ['서리황제의 불멸성갑', '영원의 발키리 갑주', '신화의 에테르 망토'],
       primaryPool: ['maxHp', 'armor', 'regen'],
     },
     gloves: {
@@ -440,6 +479,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       icon: 'loot_gloves',
       bases: ['가죽 장갑', '사냥꾼의 토시', '명사수의 장갑', '미스릴 건틀릿'],
       legendaryNames: ['신속의 엘프 장갑', '폭풍사수의 건틀릿', '천수관음의 토시'],
+      mythicNames: ['천신 신속의 건틀릿', '광속의 성좌 장갑', '서리폭풍의 명사수 토시'],
       primaryPool: ['atkSpeed', 'atkSpeed', 'atkSpeed', 'crit'],
     },
     ring: {
@@ -448,6 +488,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       icon: 'loot_ring',
       bases: ['구리 반지', '사파이어 링', '루비 인장반지', '고대의 가락지'],
       legendaryNames: ['요르단의 반지', '무한 마력의 고리', '황금 군주의 인장'],
+      mythicNames: ['창세의 절대반지', '영겁의 성좌 고리', '서리여왕의 얼음반지'],
       primaryPool: ['crit', 'might', 'speed', 'lifesteal', 'greed'],
     },
     amulet: {
@@ -456,6 +497,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       icon: 'loot_amulet',
       bases: ['수호 목걸이', '별의 펜던트', '현자의 부적', '마력 수정 목걸이'],
       legendaryNames: ['마라의 만화경', '대천사의 축복', '드래곤의 심장'],
+      mythicNames: ['영원의 별빛 성유물', '절대신화의 심장', '서리용제의 결정'],
       primaryPool: ['cooldown', 'maxHp', 'regen', 'lifesteal'],
     },
   };
@@ -485,20 +527,22 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     RARITIES,
     SLOTS,
     AFFIX_DEFS,
-    generate(minute = 0, forcedMinRarity = null, legBonus = 0) {
+    generate(minute = 0, forcedMinRarity = null, legBonus = 0, allowMythic = false) {
       // Roll rarity
       const r = Math.random();
+      const mythicChance = allowMythic ? Math.min(0.12, 0.03 + minute * 0.009) : 0;
       const legChance = Math.min(0.32, 0.04 + minute * 0.014 + legBonus);
       const rareChance = Math.min(0.32, 0.14 + minute * 0.02);
       const magicChance = 0.42;
 
       let rarityKey = 'common';
-      if (r < legChance) rarityKey = 'legendary';
-      else if (r < legChance + rareChance) rarityKey = 'rare';
-      else if (r < legChance + rareChance + magicChance) rarityKey = 'magic';
+      if (r < mythicChance) rarityKey = 'mythic';
+      else if (r < mythicChance + legChance) rarityKey = 'legendary';
+      else if (r < mythicChance + legChance + rareChance) rarityKey = 'rare';
+      else if (r < mythicChance + legChance + rareChance + magicChance) rarityKey = 'magic';
 
       if (forcedMinRarity) {
-        const order = ['common', 'magic', 'rare', 'legendary'];
+        const order = ['common', 'magic', 'rare', 'legendary', 'mythic'];
         if (order.indexOf(rarityKey) < order.indexOf(forcedMinRarity)) {
           rarityKey = forcedMinRarity;
         }
@@ -509,7 +553,9 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       const slotDef = SLOTS[slotKeys[Math.floor(Math.random() * slotKeys.length)]];
 
       let name;
-      if (rarityKey === 'legendary') {
+      if (rarityKey === 'mythic' && slotDef.mythicNames) {
+        name = slotDef.mythicNames[Math.floor(Math.random() * slotDef.mythicNames.length)];
+      } else if (rarityKey === 'legendary') {
         name = slotDef.legendaryNames[Math.floor(Math.random() * slotDef.legendaryNames.length)];
       } else if (rarityKey === 'common') {
         name = slotDef.bases[Math.floor(Math.random() * slotDef.bases.length)];
@@ -557,7 +603,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     },
     calcItemLevel(item) {
       if (!item) return 1;
-      const rarityBase = { common: 4, magic: 10, rare: 18, legendary: 28 }[item.rarity] || 4;
+      const rarityBase = { common: 4, magic: 10, rare: 18, legendary: 28, mythic: 48 }[item.rarity] || 4;
       let powerScore = 0;
       Object.entries(item.stats || {}).forEach(([k, val]) => {
         const def = AFFIX_DEFS[k];
