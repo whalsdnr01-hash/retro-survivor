@@ -112,109 +112,74 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         id: 'multi_shot',
         name: '멀티플 샷',
         icon: 'icon_multi',
-        maxLevel: 8,
-        evolveWith: 'boots',
+        maxLevel: 15,
         evolveTo: 'thousand_arrows',
         desc: '1발 사격으로 시작해 레벨이 오를수록 부채꼴 다중 화살로 확장됩니다.',
         levelUps: [
           '가장 가까운 적에게 화살 1발 사격',
-          '화살 +1발 (총 2발), 공격력 +15%',
-          '화살 +1발 (총 3발), 관통 +1',
-          '화살 +1발 (총 4발), 쿨타임 -12%',
-          '화살 +1발 (총 5발), 공격력 +20%',
-          '화살 +1발 (총 6발), 투사체 속도 증가',
-          '화살 +1발 (총 7발), 쿨타임 -10%',
-          '★ 만렙 업그레이드! [천개의 화살]로 각성!',
+          '화살 수 증가 & 공격력 강화',
+          '화살 수 증가 & 공격 속도 상승',
         ],
       },
       ice_arrow: {
         id: 'ice_arrow',
         name: '얼음 화살',
         icon: 'icon_ice',
-        maxLevel: 8,
+        maxLevel: 15,
         evolveTo: 'blizzard_bow',
         desc: '적중 시 적을 얼려 이동속도를 크게 늦추는 냉기 화살을 발사합니다.',
         levelUps: [
-          '적을 둔화(빙결)시키는 냉기 화살 1발',
-          '화살 +1발, 둔화 지속시간 증가',
-          '명중 시 주변 냉기 파동, 공격력 +20%',
-          '화살 +1발 (총 3발), 쿨타임 -10%',
-          '공격력 +25%, 빙결 범위 +25%',
-          '화살 +1발 (총 4발), 관통 +1',
-          '공격력 +30%, 쿨타임 -12%',
-          '★ 만렙 업그레이드! [절대영도 서리궁]으로 각성!',
+          '적을 둔화(빙결)시키는 냉기 화살 발사',
+          '얼음 화살 강화 (데미지·빙결 범위·발사 수 증가)',
         ],
       },
       fire_arrow: {
         id: 'fire_arrow',
         name: '불 화살',
         icon: 'icon_fire',
-        maxLevel: 8,
+        maxLevel: 15,
         evolveTo: 'phoenix_bow',
         desc: '적중 시 화염 폭발을 일으키고 지속 화상 피해를 입힙니다.',
         levelUps: [
-          '폭발 + 화상 도트 피해를 주는 불화살 1발',
-          '불화살 +1발 추가',
-          '폭발 범위 +25%, 화상 피해 증가',
-          '공격력 +25%, 쿨타임 -10%',
-          '불화살 +1발 (총 3발)',
-          '폭발 범위 +25%, 공격력 +25%',
-          '불화살 +1발 (총 4발), 화상 강화',
-          '★ 만렙 업그레이드! [피닉스 염화궁]으로 각성!',
+          '폭발 + 화상 도트 피해를 주는 불화살 발사',
+          '불 화살 강화 (폭발 범위·화상 피해·발사 수 증가)',
         ],
       },
       lightning_arrow: {
         id: 'lightning_arrow',
         name: '전기 화살',
         icon: 'icon_elec',
-        maxLevel: 8,
+        maxLevel: 15,
         evolveTo: 'tempest_bow',
         desc: '명중 시 주변 적들에게 연쇄 번개(체인 라이트닝)가 튑니다.',
         levelUps: [
-          '2연쇄 번개가 튀는 전기 화살 1발',
-          '연쇄 횟수 +1 (총 3연쇄)',
-          '전기 화살 +1발 추가, 공격력 +20%',
-          '쿨타임 -12%, 연쇄 횟수 +1',
-          '공격력 +25%, 연쇄 범위 증가',
-          '전기 화살 +1발 (총 3발)',
-          '연쇄 횟수 +2, 공격력 +30%',
-          '★ 만렙 업그레이드! [뇌신 폭풍궁]으로 각성!',
+          '연쇄 번개가 튀는 전기 화살 발사',
+          '전기 화살 강화 (연쇄 횟수·범위·데미지 증가)',
         ],
       },
       pierce_shot: {
         id: 'pierce_shot',
-        name: '관통 샷',
+        name: '관통 샷 (패시브)',
         icon: 'icon_pierce',
-        maxLevel: 8,
+        maxLevel: 15,
+        isPassiveSkill: true,
         evolveTo: 'railgun_bow',
-        desc: '일직선상의 모든 적을 꿰뚫는 초강력 관통 저격 화살을 발사합니다.',
+        desc: '[패시브] 모든 화살 적중 시 관통 확률 부여! (LV.1: 5% → LV.15: 100%)',
         levelUps: [
-          '높은 치명타와 5관통의 강력한 저격 화살',
-          '관통 +3, 공격력 +25%',
-          '발사 수 +1발, 넉백 강화',
-          '쿨타임 -12%, 화살 두께 +20%',
-          '공격력 +30%, 관통 +4',
-          '발사 수 +1발 (총 3발)',
-          '공격력 +35%, 치명타 보너스 증가',
-          '★ 만렙 업그레이드! [성광 레일건 보우]로 각성!',
+          '모든 화살 관통 확률 5% · 화살 속도 +3%',
+          '모든 화살 관통 확률 상승 (LV.15 도달 시 100% 확정 관통!)',
         ],
       },
       arrow_rain: {
         id: 'arrow_rain',
         name: '화살비',
         icon: 'icon_rain',
-        maxLevel: 8,
+        maxLevel: 15,
         evolveTo: 'starfall_rain',
         desc: '적이 몰린 지역에 하늘에서 수많은 화살비를 쏟아 광역 폭격합니다.',
         levelUps: [
-          '주변 적 머리 위로 광역 화살비 1회 폭격',
-          '폭격 지점 +1곳 추가',
-          '화살비 범위 +20%, 공격력 +20%',
-          '쿨타임 -12%, 공격력 +25%',
-          '폭격 지점 +1곳 (총 3곳)',
-          '화살비 범위 +25%, 공격력 +25%',
-          '폭격 지점 +1곳 (총 4곳), 쿨타임 -10%',
-          '★ 만렙 업그레이드! [심판의 유성우]로 각성!',
+          '주변 적 머리 위로 광역 화살비 폭격',
+          '화살비 강화 (폭격 지점·범위·데미지 증가)',
         ],
       },
     },
@@ -226,7 +191,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         passiveId: 'boots',
         name: '천개의 화살',
         icon: 'icon_thousand',
-        desc: '11갈래 초고속 관통 화살을 쉴 새 없이 쏟아부어 화면을 화살로 뒤덮습니다!',
+        desc: '13갈래 초고속 화살을 쉴 새 없이 쏟아부어 화면을 화살로 뒤덮습니다!',
       },
       blizzard_bow: {
         id: 'blizzard_bow',
@@ -234,7 +199,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         passiveId: 'tome',
         name: '절대영도 서리궁',
         icon: 'icon_blizzard',
-        desc: '관통 서리 화살이 지나갈 때마다 거대한 빙결 폭발을 일으켜 모든 적을 얼려버립니다!',
+        desc: '서리 화살이 명중할 때마다 거대한 빙결 폭발을 일으켜 모든 적을 얼려버립니다!',
       },
       phoenix_bow: {
         id: 'phoenix_bow',
@@ -242,7 +207,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         passiveId: 'ring',
         name: '피닉스 염화궁',
         icon: 'icon_phoenix',
-        desc: '불사조의 화염 화살이 적을 뚫고 연쇄 대폭발과 치명적 화상을 남깁니다!',
+        desc: '불사조의 화염 화살이 연쇄 대폭발과 치명적 화상을 남깁니다!',
       },
       tempest_bow: {
         id: 'tempest_bow',
@@ -250,15 +215,15 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         passiveId: 'tome',
         name: '뇌신 폭풍궁',
         icon: 'icon_tempest',
-        desc: '초고속 전격 화살이 적중할 때마다 6연쇄 초고압 번개 폭풍이 몰아칩니다!',
+        desc: '초고속 전격 화살이 적중할 때마다 8연쇄 초고압 번개 폭풍이 몰아칩니다!',
       },
       railgun_bow: {
         id: 'railgun_bow',
         baseWeapon: 'pierce_shot',
         passiveId: 'clover',
-        name: '성광 레일건 보우',
+        name: '절대 관통 (패시브 각성)',
         icon: 'icon_railgun',
-        desc: '화면 끝까지 모든 적을 일직선으로 분쇄하는 거대 성광 관통 화살을 쏩니다!',
+        desc: '[패시브 각성] 모든 화살 관통 확률 100% (확정 무한 관통) + 화살 피해량 +35%!',
       },
       starfall_rain: {
         id: 'starfall_rain',
@@ -276,7 +241,13 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         color: '#8df556',
         nodes: [
           { id: 'multi_shot', tier: 1, reqId: null, reqLv: 0 },
-          { id: 'pierce_shot', tier: 2, reqId: 'multi_shot', reqLv: 3 },
+        ],
+      },
+      {
+        branch: '🎯 관통 패시브 트리 (모든 화살 관통)',
+        color: '#ffd93b',
+        nodes: [
+          { id: 'pierce_shot', tier: 1, reqId: null, reqLv: 0 },
         ],
       },
       {
@@ -305,7 +276,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       { id: 'atkSpeed', name: '공격 속도 (AGI)', icon: 'icon_quiver', desc: '모든 스킬 공속 +4% / pt' },
       { id: 'speed', name: '이동 속도 (DEX)', icon: 'icon_boots', desc: '이동 속도 +2.5% · 투사체 속도 +2% / pt' },
       { id: 'crit', name: '치명타 (LUK)', icon: 'icon_clover', desc: '치명타 확률 +2% · 공격 범위 +1.5% / pt' },
-      { id: 'cooldown', name: '마력/쿨감 (INT)', icon: 'icon_tome', desc: '쿨타임 감소 +1.5% · 생명력 흡수 +0.2% / pt' },
+      { id: 'cooldown', name: '흡혈/치피 (INT)', icon: 'icon_tome', desc: '생명력 흡수 +0.4% · 치명타 피해 +4% / pt' },
     ],
 
     ENEMIES: {
@@ -325,7 +296,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       { id: 'might', name: '용사의 투지', icon: 'icon_ring', maxLevel: 5, baseCost: 50, costStep: 55, desc: '기본 공격력 +8% / 레벨' },
       { id: 'speed', name: '바람의 가호', icon: 'icon_boots', maxLevel: 5, baseCost: 40, costStep: 45, desc: '이동 속도 +6% / 레벨' },
       { id: 'exp', name: '성장의 지혜', icon: 'gem_green', maxLevel: 5, baseCost: 40, costStep: 45, desc: '경험치 획득량 +15% / 레벨' },
-      { id: 'cooldown', name: '고대의 지혜', icon: 'icon_tome', maxLevel: 5, baseCost: 60, costStep: 65, desc: '스킬 쿨타임 -5% / 레벨' },
+      { id: 'atkSpeed', name: '신속의 가호', icon: 'icon_quiver', maxLevel: 5, baseCost: 60, costStep: 65, desc: '모든 스킬 공격 속도 +8% / 레벨' },
       { id: 'lifesteal', name: '흡혈의 축복', icon: 'icon_pendant', maxLevel: 5, baseCost: 55, costStep: 60, desc: '적에게 준 피해의 1.5% HP 흡수 / 레벨' },
       { id: 'crit', name: '예리한 눈', icon: 'icon_clover', maxLevel: 5, baseCost: 50, costStep: 55, desc: '기본 치명타 확률 +4% / 레벨' },
       { id: 'critDmg', name: '치명적 일격', icon: 'icon_pierce', maxLevel: 5, baseCost: 55, costStep: 60, desc: '치명타 피해량 +15% / 레벨' },
@@ -347,7 +318,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       mastery: 0,
       stats: { hp: 0, might: 0, atkSpeed: 0, speed: 0, crit: 0, cooldown: 0 },
     },
-    upgrades: { hp: 0, might: 0, speed: 0, exp: 0, cooldown: 0, lifesteal: 0, crit: 0, critDmg: 0, greed: 0 },
+    upgrades: { hp: 0, might: 0, speed: 0, exp: 0, atkSpeed: 0, lifesteal: 0, crit: 0, critDmg: 0, greed: 0 },
     equipment: { weapon: null, armor: null, gloves: null, amulet: null, ring1: null, ring2: null },
     autoSell: { common: false, magic: false, rare: false },
     pauseOnLevelUp: true,
@@ -370,8 +341,14 @@ window.RetroSurvivor = window.RetroSurvivor || {};
           }
           delete eq.ring;
           const sb = parsed.startBuild || {};
+          const up = Object.assign({}, defaultSave.upgrades, parsed.upgrades || {});
+          // Migrate legacy 'cooldown' shop upgrade into 'atkSpeed'
+          if (up.cooldown && !up.atkSpeed) {
+            up.atkSpeed = up.cooldown;
+          }
+          delete up.cooldown;
           this.data = Object.assign({}, defaultSave, parsed, {
-            upgrades: Object.assign({}, defaultSave.upgrades, parsed.upgrades || {}),
+            upgrades: up,
             equipment: eq,
             autoSell: Object.assign({}, defaultSave.autoSell, parsed.autoSell || {}),
             startBuild: {
@@ -520,13 +497,20 @@ window.RetroSurvivor = window.RetroSurvivor || {};
   RS.save.load();
   RS.DATA = DATA;
 
+  // Helper: Pierce % by skill level (LV.0 = 0%, LV.1 = 5% ... LV.15 = 100%)
+  RS.getPiercePercent = function (lv) {
+    if (!lv || lv <= 0) return 0;
+    if (lv >= 15) return 100;
+    return Math.round(5 + ((lv - 1) / 14) * 95);
+  };
+
   // --- DIABLO-STYLE LOOT GENERATOR ---
   const RARITIES = {
-    common: { id: 'common', label: '일반', color: '#e6e8f0', affixes: 1, mult: 1.0, sellGold: 12 },
-    magic: { id: 'magic', label: '매직', color: '#5aa9ff', affixes: 2, mult: 1.35, sellGold: 26 },
-    rare: { id: 'rare', label: '레어', color: '#ffd93b', affixes: 3, mult: 1.75, sellGold: 55 },
-    legendary: { id: 'legendary', label: '전설', color: '#ff8c26', affixes: 4, mult: 2.35, sellGold: 120 },
-    mythic: { id: 'mythic', label: '신화', color: '#ff3b8d', affixes: 5, mult: 3.2, sellGold: 260 },
+    common: { id: 'common', label: '일반', color: '#e6e8f0', affixes: 1, mult: 1.0, sellGold: 2 },
+    magic: { id: 'magic', label: '매직', color: '#5aa9ff', affixes: 2, mult: 1.35, sellGold: 4 },
+    rare: { id: 'rare', label: '레어', color: '#ffd93b', affixes: 3, mult: 1.75, sellGold: 8 },
+    legendary: { id: 'legendary', label: '전설', color: '#ff8c26', affixes: 4, mult: 2.35, sellGold: 18 },
+    mythic: { id: 'mythic', label: '신화', color: '#ff3b8d', affixes: 5, mult: 3.2, sellGold: 40 },
   };
 
   const SLOTS = {
@@ -537,7 +521,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       bases: ['철제 장검', '룬 블레이드', '마법 지팡이', '엘프의 활', '전투 도끼'],
       legendaryNames: ['용살자의 대검', '별빛의 파멸검', '태양왕의 홀', '폭풍의 영혼궁'],
       mythicNames: ['절대영도의 신궁', '성좌를 꿰뚫는 활', '창세신화의 천궁'],
-      primaryPool: ['might', 'crit', 'critDmg', 'cooldown', 'lifesteal'],
+      primaryPool: ['might', 'atkSpeed', 'crit', 'critDmg', 'lifesteal'],
     },
     armor: {
       id: 'armor',
@@ -573,7 +557,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       bases: ['수호 목걸이', '별의 펜던트', '현자의 부적', '마력 수정 목걸이'],
       legendaryNames: ['마라의 만화경', '대천사의 축복', '드래곤의 심장'],
       mythicNames: ['영원의 별빛 성유물', '절대신화의 심장', '서리용제의 결정'],
-      primaryPool: ['cooldown', 'critDmg', 'maxHp', 'regen', 'lifesteal'],
+      primaryPool: ['atkSpeed', 'critDmg', 'maxHp', 'regen', 'lifesteal'],
     },
   };
 
@@ -588,7 +572,6 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     speed: { label: '이동속도', min: 4, max: 9, suffix: '%', isPct: true },
     crit: { label: '치명타율', min: 3, max: 7, suffix: '%', isPct: true },
     critDmg: { label: '치명타 피해', min: 12, max: 24, suffix: '%', isPct: true },
-    cooldown: { label: '쿨타임 감소', min: 3, max: 7, suffix: '%', isPct: true },
     regen: { label: '초당 HP 재생', min: 1, max: 2, suffix: '', isPct: false },
     greed: { label: '골드 획득', min: 10, max: 22, suffix: '%', isPct: true },
   };
@@ -603,11 +586,11 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     RARITIES,
     SLOTS,
     AFFIX_DEFS,
-    generate(minute = 0, forcedMinRarity = null, legBonus = 0, allowMythic = false) {
-      // Roll rarity
+    generate(minute = 0, forcedMinRarity = null, legBonus = 0, allowMythic = false, allowLegendary = true) {
+      // Roll rarity (Legendary & Mythic are Boss-only when allowLegendary is false!)
       const r = Math.random();
-      const mythicChance = allowMythic ? Math.min(0.12, 0.03 + minute * 0.009) : 0;
-      const legChance = Math.min(0.32, 0.04 + minute * 0.014 + legBonus);
+      const mythicChance = (allowLegendary && allowMythic) ? Math.min(0.12, 0.03 + minute * 0.009) : 0;
+      const legChance = allowLegendary ? Math.min(0.32, 0.04 + minute * 0.014 + legBonus) : 0;
       const rareChance = Math.min(0.32, 0.14 + minute * 0.02);
       const magicChance = 0.42;
 
@@ -674,7 +657,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         sellGold: rarity.sellGold,
       };
       item.itemLevel = this.calcItemLevel(item);
-      item.sellGold = Math.round(rarity.sellGold + item.itemLevel * 0.6);
+      item.sellGold = Math.max(1, Math.round(rarity.sellGold + item.itemLevel * 0.06));
       return item;
     },
     calcItemLevel(item) {
@@ -703,6 +686,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       return Math.round((total / slots.length) * 10) / 10;
     },
     formatStatLine(key, val) {
+      if (key === 'cooldown') return `공격 속도 +${val}%`;
       const def = AFFIX_DEFS[key];
       if (!def) return '';
       return `${def.label} +${val}${def.suffix}`;

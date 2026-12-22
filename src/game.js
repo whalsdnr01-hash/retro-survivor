@@ -183,7 +183,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         baseMaxHp: maxHp,
         baseSpeed: charDef.speed * (1 + (up.speed || 0) * 0.06),
         baseMight: charDef.might * (1 + (up.might || 0) * 0.08),
-        baseCooldown: charDef.cooldown * (1 - (up.cooldown || 0) * 0.05),
+        baseAtkSpeed: (1 / (charDef.cooldown || 1)) + (up.atkSpeed || 0) * 0.08,
         baseMagnet: 72,
         expMult: 1 + (up.exp || 0) * 0.15,
         baseLifesteal: (up.lifesteal || 0) * 1.5,
@@ -600,15 +600,14 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     getAttackSpeedMult() {
       const st = (this.player.allocatedStats.atkSpeed || 0) * 0.04;
       const mas = (this.player.masteryLevel || 0) * 0.04;
-      const eq = this.getEquipBonus('atkSpeed') / 100;
-      return 1 + st + mas + eq;
+      // Convert any legacy 'cooldown' affix on old equipped items into attack speed
+      const eq = (this.getEquipBonus('atkSpeed') + this.getEquipBonus('cooldown')) / 100;
+      return (this.player.baseAtkSpeed || 1) + st + mas + eq;
     }
 
     getCooldownMult() {
-      const stCd = Math.min(0.45, (this.player.allocatedStats.cooldown || 0) * 0.015);
-      const eq = this.getEquipBonus('cooldown') / 100;
-      const cdBase = Math.max(0.28, this.player.baseCooldown * (1 - stCd - eq));
-      return Math.max(0.14, cdBase / this.getAttackSpeedMult());
+      // Unified: all skill firing rates scale purely from Attack Speed!
+      return Math.max(0.12, 1 / this.getAttackSpeedMult());
     }
 
     getSpeed() {
@@ -619,7 +618,20 @@ window.RetroSurvivor = window.RetroSurvivor || {};
 
     getProjSpeedMult() {
       const st = (this.player.allocatedStats.speed || 0) * 0.02;
-      return 1 + st;
+      const pLv = this.player.weapons.pierce_shot ? this.player.weapons.pierce_shot.level : 0;
+      return 1 + st + pLv * 0.03;
+    }
+
+    getPierceChance() {
+      const pw = this.player.weapons.pierce_shot;
+      if (!pw) return 0;
+      if (pw.evolved || pw.level >= 15) return 1.0;
+      return RS.getPiercePercent(pw.level) / 100;
+    }
+
+    getArrowDamageMult() {
+      const pw = this.player.weapons.pierce_shot;
+      return (pw && pw.evolved) ? 1.35 : 1.0;
     }
 
     getArmor() {
@@ -638,8 +650,9 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     }
 
     getCritDamageMult() {
+      const st = (this.player.allocatedStats.cooldown || 0) * 0.04;
       const eq = this.getEquipBonus('critDmg') / 100;
-      return (this.player.baseCritDmg || 1.8) + eq;
+      return (this.player.baseCritDmg || 1.8) + st + eq;
     }
 
     getAreaMult() {
@@ -653,7 +666,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     }
 
     getLifesteal() {
-      const st = (this.player.allocatedStats.cooldown || 0) * 0.2;
+      const st = (this.player.allocatedStats.cooldown || 0) * 0.4;
       return (this.player.baseLifesteal || 0) + st + this.getEquipBonus('lifesteal');
     }
 
@@ -823,8 +836,8 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         badge: '보스 보상',
       });
 
-      // Bonus gold & heal
-      const bonusGold = Math.floor((40 + Math.random() * 40) * this.player.greedMult);
+      // Bonus gold & heal (1/10 normalized economy)
+      const bonusGold = Math.max(1, Math.floor((4 + Math.random() * 5) * this.getGreedMult()));
       this.runGold += bonusGold;
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + 30);
       rewards.push({
@@ -1121,6 +1134,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       const cdMult = this.getCooldownMult();
 
       for (const id in p.weapons) {
+        if (id === 'pierce_shot') continue; // Passive pierce mastery applies to all arrow skills!
         const w = p.weapons[id];
         w.cdTimer -= dt;
         if (w.cdTimer <= 0) {
@@ -1131,9 +1145,10 @@ window.RetroSurvivor = window.RetroSurvivor || {};
 
     fireWeapon(id, w, cdMult) {
       const p = this.player;
-      const might = this.getMight();
+      const might = this.getMight() * this.getArrowDamageMult();
       const area = this.getAreaMult();
       const projSpd = this.getProjSpeedMult();
+      const pierceChance = this.getPierceChance();
       const lv = w.level;
 
       const nearest = this.findNearestEnemies(5);
@@ -1143,12 +1158,11 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         : Math.atan2(p.facingY, p.facingX);
 
       if (id === 'multi_shot') {
-        const baseCd = w.evolved ? 0.34 : Math.max(0.52, 0.92 - lv * 0.05);
+        const baseCd = w.evolved ? 0.30 : Math.max(0.42, 0.92 - lv * 0.034);
         w.cdTimer = baseCd * cdMult;
-        const count = w.evolved ? 11 : lv;
-        const dmg = (w.evolved ? 28 : 16 + lv * 4) * might;
-        const pierce = w.evolved ? 4 : lv >= 3 ? 2 : 1;
-        const spread = w.evolved ? 0.11 : 0.13;
+        const count = w.evolved ? 13 : Math.min(10, 1 + Math.floor((lv - 1) * 0.72));
+        const dmg = (w.evolved ? 42 : 16 + lv * 3.2) * might;
+        const spread = w.evolved ? 0.095 : 0.12;
 
         RS.audio.playBow();
         for (let i = 0; i < count; i++) {
@@ -1157,25 +1171,24 @@ window.RetroSurvivor = window.RetroSurvivor || {};
             kind: w.evolved ? 'thousand_arrow' : 'multi_arrow',
             x: p.x,
             y: p.y,
-            vx: Math.cos(ang) * (w.evolved ? 640 : 520) * projSpd,
-            vy: Math.sin(ang) * (w.evolved ? 640 : 520) * projSpd,
+            vx: Math.cos(ang) * (w.evolved ? 660 : 530) * projSpd,
+            vy: Math.sin(ang) * (w.evolved ? 660 : 530) * projSpd,
             angle: ang,
             damage: dmg,
-            radius: 7,
-            pierce,
-            life: 1.35,
+            radius: pierceChance >= 0.5 ? 9 : 7,
+            pierceChance,
+            life: 1.45,
             hitIds: new Set(),
             color: w.evolved ? '#4ee8ff' : '#ffd93b',
           });
         }
       } else if (id === 'ice_arrow') {
-        const baseCd = w.evolved ? 0.65 : Math.max(0.85, 1.45 - lv * 0.08);
+        const baseCd = w.evolved ? 0.58 : Math.max(0.75, 1.45 - lv * 0.048);
         w.cdTimer = baseCd * cdMult;
-        const count = w.evolved ? 5 : lv >= 6 ? 4 : lv >= 4 ? 3 : lv >= 2 ? 2 : 1;
-        const dmg = (w.evolved ? 46 : 18 + lv * 6) * might;
-        const freezeDur = w.evolved ? 3.5 : 2.0 + lv * 0.2;
-        const splashR = (w.evolved ? 82 : lv >= 3 ? 46 + lv * 4 : 0) * area;
-        const pierce = w.evolved ? 5 : lv >= 6 ? 2 : 1;
+        const count = w.evolved ? 6 : Math.min(5, 1 + Math.floor(lv / 3));
+        const dmg = (w.evolved ? 64 : 18 + lv * 4.2) * might;
+        const freezeDur = w.evolved ? 3.8 : 2.0 + lv * 0.14;
+        const splashR = (w.evolved ? 92 : lv >= 3 ? 44 + lv * 3.2 : 0) * area;
 
         RS.audio.playBow();
         for (let i = 0; i < count; i++) {
@@ -1187,26 +1200,26 @@ window.RetroSurvivor = window.RetroSurvivor || {};
             kind: w.evolved ? 'blizzard_arrow' : 'ice_arrow',
             x: p.x,
             y: p.y,
-            vx: Math.cos(ang) * 480 * projSpd,
-            vy: Math.sin(ang) * 480 * projSpd,
+            vx: Math.cos(ang) * 490 * projSpd,
+            vy: Math.sin(ang) * 490 * projSpd,
             angle: ang,
             damage: dmg,
             freezeDur,
             splashRadius: splashR,
             radius: w.evolved ? 11 : 8,
-            pierce,
-            life: 1.5,
+            pierceChance,
+            life: 1.55,
             hitIds: new Set(),
             color: '#4ee8ff',
           });
         }
       } else if (id === 'fire_arrow') {
-        const baseCd = w.evolved ? 0.72 : Math.max(0.95, 1.6 - lv * 0.085);
+        const baseCd = w.evolved ? 0.65 : Math.max(0.85, 1.6 - lv * 0.05);
         w.cdTimer = baseCd * cdMult;
-        const count = w.evolved ? 4 : lv >= 7 ? 4 : lv >= 5 ? 3 : lv >= 2 ? 2 : 1;
-        const dmg = (w.evolved ? 62 : 22 + lv * 7) * might;
-        const boomR = (w.evolved ? 96 : 52 + lv * 6) * area;
-        const burnDps = (w.evolved ? 26 : 8 + lv * 3) * might;
+        const count = w.evolved ? 5 : Math.min(5, 1 + Math.floor(lv / 3));
+        const dmg = (w.evolved ? 82 : 22 + lv * 5.0) * might;
+        const boomR = (w.evolved ? 105 : 50 + lv * 4.0) * area;
+        const burnDps = (w.evolved ? 34 : 8 + lv * 2.2) * might;
 
         RS.audio.playFireball();
         for (let i = 0; i < count; i++) {
@@ -1218,26 +1231,26 @@ window.RetroSurvivor = window.RetroSurvivor || {};
             kind: w.evolved ? 'phoenix_arrow' : 'fire_arrow',
             x: p.x,
             y: p.y,
-            vx: Math.cos(ang) * (w.evolved ? 520 : 450) * projSpd,
-            vy: Math.sin(ang) * (w.evolved ? 520 : 450) * projSpd,
+            vx: Math.cos(ang) * (w.evolved ? 530 : 460) * projSpd,
+            vy: Math.sin(ang) * (w.evolved ? 530 : 460) * projSpd,
             angle: ang,
             damage: dmg,
             boomRadius: boomR,
             burnDps,
             radius: w.evolved ? 12 : 9,
-            pierce: w.evolved ? 4 : 1,
-            life: 1.5,
+            pierceChance,
+            life: 1.55,
             hitIds: new Set(),
             color: w.evolved ? '#ff3b3b' : '#ff8826',
           });
         }
       } else if (id === 'lightning_arrow') {
-        const baseCd = w.evolved ? 0.62 : Math.max(0.85, 1.45 - lv * 0.08);
+        const baseCd = w.evolved ? 0.56 : Math.max(0.75, 1.45 - lv * 0.048);
         w.cdTimer = baseCd * cdMult;
-        const count = w.evolved ? 4 : lv >= 6 ? 3 : lv >= 3 ? 2 : 1;
-        const dmg = (w.evolved ? 52 : 20 + lv * 6) * might;
-        const chains = w.evolved ? 6 : Math.min(5, 2 + Math.floor(lv * 0.6));
-        const chainRange = (w.evolved ? 220 : 145 + lv * 10) * area;
+        const count = w.evolved ? 5 : Math.min(4, 1 + Math.floor(lv / 4));
+        const dmg = (w.evolved ? 68 : 20 + lv * 4.5) * might;
+        const chains = w.evolved ? 8 : Math.min(7, 2 + Math.floor(lv * 0.4));
+        const chainRange = (w.evolved ? 235 : 145 + lv * 6.5) * area;
 
         RS.audio.playThunder();
         for (let i = 0; i < count; i++) {
@@ -1249,53 +1262,25 @@ window.RetroSurvivor = window.RetroSurvivor || {};
             kind: w.evolved ? 'tempest_arrow' : 'elec_arrow',
             x: p.x,
             y: p.y,
-            vx: Math.cos(ang) * 580 * projSpd,
-            vy: Math.sin(ang) * 580 * projSpd,
+            vx: Math.cos(ang) * 590 * projSpd,
+            vy: Math.sin(ang) * 590 * projSpd,
             angle: ang,
             damage: dmg,
             chains,
             chainRange,
             radius: 8,
-            pierce: 1,
-            life: 1.35,
+            pierceChance,
+            life: 1.45,
             hitIds: new Set(),
             color: w.evolved ? '#66f0ff' : '#ffe44d',
           });
         }
-      } else if (id === 'pierce_shot') {
-        const baseCd = w.evolved ? 0.75 : Math.max(0.95, 1.65 - lv * 0.09);
-        w.cdTimer = baseCd * cdMult;
-        const count = w.evolved ? 3 : lv >= 6 ? 3 : lv >= 3 ? 2 : 1;
-        const dmg = (w.evolved ? 95 : 32 + lv * 10) * might;
-        const pierce = w.evolved ? 99 : 5 + lv * 2;
-        const rad = (w.evolved ? 18 : 10 + lv * 0.8) * area;
-
-        RS.audio.playBow();
-        if (w.evolved) this.triggerShake(0.12, 4);
-        for (let i = 0; i < count; i++) {
-          const ang = baseAng + (i - (count - 1) / 2) * 0.14;
-          this.projectiles.push({
-            kind: w.evolved ? 'railgun_arrow' : 'pierce_arrow',
-            x: p.x,
-            y: p.y,
-            vx: Math.cos(ang) * (w.evolved ? 820 : 680) * projSpd,
-            vy: Math.sin(ang) * (w.evolved ? 820 : 680) * projSpd,
-            angle: ang,
-            damage: dmg,
-            bonusCrit: w.evolved ? 0.45 : 0.22,
-            radius: rad,
-            pierce,
-            life: 1.25,
-            hitIds: new Set(),
-            color: w.evolved ? '#8ef5ff' : '#8df556',
-          });
-        }
       } else if (id === 'arrow_rain') {
-        const baseCd = w.evolved ? 1.55 : Math.max(1.85, 3.0 - lv * 0.14);
+        const baseCd = w.evolved ? 1.4 : Math.max(1.65, 3.0 - lv * 0.09);
         w.cdTimer = baseCd * cdMult;
-        const zones = w.evolved ? 5 : lv >= 7 ? 4 : lv >= 5 ? 3 : lv >= 2 ? 2 : 1;
-        const dmg = (w.evolved ? 42 : 16 + lv * 5) * might;
-        const rad = (w.evolved ? 112 : 68 + lv * 6) * area;
+        const zones = w.evolved ? 6 : Math.min(5, 1 + Math.floor(lv / 3));
+        const dmg = (w.evolved ? 56 : 16 + lv * 3.6) * might;
+        const rad = (w.evolved ? 122 : 66 + lv * 4.0) * area;
 
         const visible = this.enemies.filter(
           (e) => Math.abs(e.x - p.x) < this.viewW * 0.5 && Math.abs(e.y - p.y) < this.viewH * 0.5
@@ -1318,8 +1303,8 @@ window.RetroSurvivor = window.RetroSurvivor || {};
             radius: rad,
             damage: dmg,
             evolved: w.evolved,
-            life: w.evolved ? 1.8 : 1.35,
-            maxLife: w.evolved ? 1.8 : 1.35,
+            life: w.evolved ? 1.9 : 1.35,
+            maxLife: w.evolved ? 1.9 : 1.35,
             tickTimer: 0,
             drops: [],
           });
@@ -1461,9 +1446,9 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         this.gainExp(e.exp);
         RS.audio.playGem();
         this.pickups.push({ kind: 'chest', x: e.x, y: e.y, radius: 20, bob: 0 });
-        this.spawnLootDrop(e.x - 32, e.y + 12, allowMythic ? 'legendary' : 'rare');
+        this.spawnLootDrop(e.x - 32, e.y + 12, allowMythic ? 'legendary' : 'rare', true);
         const secondRar = allowMythic && Math.random() < 0.25 ? 'mythic' : (Math.random() < 0.45 ? 'legendary' : 'rare');
-        this.spawnLootDrop(e.x + 32, e.y + 12, secondRar);
+        this.spawnLootDrop(e.x + 32, e.y + 12, secondRar, true);
         // Auto-activate global magnet immediately on boss kill (Chest + Coins + All Loot)!
         RS.audio.playMagnet();
         this.gems.forEach((g) => (g.magnetized = true));
@@ -1477,25 +1462,23 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         // Grant EXP immediately on kill (no need to run around picking up gems!)
         this.gainExp(e.exp);
         RS.audio.playGem();
-        // Small chance for coin
-        if (Math.random() < 0.08) {
-          this.pickups.push({ kind: 'coin', x: e.x + 8, y: e.y, value: 3, radius: 14, bob: 0 });
+        // Small chance for coin (1/10 normalized economy)
+        if (Math.random() < 0.02) {
+          this.pickups.push({ kind: 'coin', x: e.x + 8, y: e.y, value: 1, radius: 14, bob: 0 });
         }
-        // Diablo-style gear drop (scaled by Stage lootMult)
-        const lootChance = 0.045 * (this.stage ? this.stage.lootMult : 1.0);
-        if ((!this.firstLootDropped && this.kills >= 4) || Math.random() < lootChance) {
-          const minRar = !this.firstLootDropped ? 'magic' : null;
-          this.firstLootDropped = true;
-          this.spawnLootDrop(e.x, e.y - 6, minRar);
+        // Diablo-style gear drop (1/10 normalized: 0.45% base × Stage lootMult, Common~Rare only!)
+        const lootChance = 0.0045 * (this.stage ? this.stage.lootMult : 1.0);
+        if (Math.random() < lootChance) {
+          this.spawnLootDrop(e.x, e.y - 6, null, false);
         }
       }
     }
 
-    spawnLootDrop(x, y, forcedMinRarity = null) {
+    spawnLootDrop(x, y, forcedMinRarity = null, isBossDrop = false) {
       if (this.lootDrops.length > 24) this.lootDrops.shift();
       const legBonus = this.stage ? this.stage.legBonus : 0;
-      const allowMythic = !!(this.stage && this.stage.allowMythic);
-      const item = RS.loot.generate(this.elapsed / 60, forcedMinRarity, legBonus, allowMythic);
+      const allowMythic = isBossDrop && !!(this.stage && this.stage.allowMythic);
+      const item = RS.loot.generate(this.elapsed / 60, forcedMinRarity, legBonus, allowMythic, isBossDrop);
       this.lootDrops.push({ x, y, item, bob: Math.random() * 6, radius: 20 });
       RS.audio.playLootDrop(item.rarity);
       if (item.rarity === 'mythic') {
@@ -1623,8 +1606,9 @@ window.RetroSurvivor = window.RetroSurvivor || {};
               this.damageEnemy(e, pr.damage * extraCrit, kb, pr.x, pr.y);
             }
 
-            pr.pierce--;
-            if (pr.pierce <= 0) {
+            // Percentage-based Pierce Roll (5% at LV.1 -> 100% at LV.15)
+            const pChance = pr.pierceChance || 0;
+            if (pChance <= 0 || Math.random() >= pChance) {
               destroyed = true;
               break;
             }
@@ -2061,8 +2045,8 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     }
 
     finalizeRun(isVictory) {
-      const bonus = isVictory ? 250 : Math.floor(this.elapsed * 0.25);
-      const totalGold = Math.round((this.runGold + bonus) * this.getGreedMult());
+      const bonus = isVictory ? 25 : Math.floor(this.elapsed * 0.025);
+      const totalGold = Math.round(this.runGold + bonus * this.getGreedMult());
       RS.save.addGold(totalGold);
       if (this.elapsed > RS.save.data.bestTime) RS.save.data.bestTime = Math.floor(this.elapsed);
       if (this.kills > RS.save.data.bestKills) RS.save.data.bestKills = this.kills;
@@ -2245,24 +2229,24 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         }
       }
 
-      // 5. Player
+      // 5. Player (24x24 16-bit sprite at exact 2x integer pixel scale = 48x48)
       const pSpr = RS.sprites.get(`${p.charDef.sprite}_${p.animFrame}`, p.flipX, p.flashTimer > 0);
       if (pSpr) {
-        const pw = 42;
-        const ph = 42;
+        const pw = 48;
+        const ph = 48;
         ctx.fillStyle = 'rgba(0,0,0,0.35)';
-        ctx.fillRect(p.x - 14, p.y + 15, 28, 6);
+        ctx.fillRect(p.x - 16, p.y + 18, 32, 6);
         ctx.drawImage(pSpr, p.x - pw / 2, p.y - ph / 2, pw, ph);
       }
 
       // Player HP bar under feet
-      const hpW = 38;
+      const hpW = 40;
       ctx.fillStyle = '#14121d';
-      ctx.fillRect(p.x - hpW / 2 - 1, p.y + 24, hpW + 2, 7);
+      ctx.fillRect(p.x - hpW / 2 - 1, p.y + 27, hpW + 2, 7);
       ctx.fillStyle = '#551a1a';
-      ctx.fillRect(p.x - hpW / 2, p.y + 25, hpW, 5);
+      ctx.fillRect(p.x - hpW / 2, p.y + 28, hpW, 5);
       ctx.fillStyle = '#47e85b';
-      ctx.fillRect(p.x - hpW / 2, p.y + 25, hpW * Math.max(0, p.hp / p.maxHp), 5);
+      ctx.fillRect(p.x - hpW / 2, p.y + 28, hpW * Math.max(0, p.hp / p.maxHp), 5);
 
       // 6. Arrow Rain Zones
       for (let i = 0; i < this.arrowRains.length; i++) {

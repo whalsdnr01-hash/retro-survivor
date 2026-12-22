@@ -1365,6 +1365,10 @@ body {
   gap: 6px;
 }
 
+.tree-branch.single-node {
+  grid-template-columns: 1fr;
+}
+
 .tree-branch-title {
   grid-column: 1 / -1;
   font-size: 12px;
@@ -1682,7 +1686,7 @@ body {
     padding: 12px;
   }
 
-  .tree-branch {
+  .tree-branch:not(.single-node) {
     grid-template-columns: 1fr 16px 1fr;
     padding: 6px;
     gap: 4px;

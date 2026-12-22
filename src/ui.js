@@ -48,7 +48,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       card.className = 'char-card' + (c.id === selectedCharId ? ' selected' : '');
       card.innerHTML = `
         <div class="char-sprite-wrap">
-          <img class="char-sprite-img" src="${sprites.getIconDataUrl(c.sprite + '_0', 4)}" alt="${c.name}" />
+          <img class="char-sprite-img" src="${sprites.getIconDataUrl(c.sprite + '_0', 3)}" alt="${c.name}" />
           <img class="char-weapon-img" src="${sprites.getIconDataUrl(wDef.icon, 3)}" alt="${wDef.name}" title="시작 무기: ${wDef.name}" />
         </div>
         <div class="char-name">${c.name}</div>
@@ -198,7 +198,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
 
     DATA.SKILL_TREE.forEach((branch) => {
       const col = document.createElement('div');
-      col.className = 'tree-branch';
+      col.className = 'tree-branch' + (branch.nodes.length === 1 ? ' single-node' : '');
       col.innerHTML = `<div class="tree-branch-title" style="color:${branch.color}">${branch.branch}</div>`;
 
       branch.nodes.forEach((node, idx) => {
@@ -235,6 +235,12 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         const lvText = evolved ? '★ 각성 완료 (MAX)' : `LV.${lv} / ${def.maxLevel}`;
         const reqDef = node.reqId ? DATA.WEAPONS[node.reqId] : null;
 
+        const descText = node.id === 'pierce_shot'
+          ? (evolved
+            ? evoDef.desc
+            : `현재 관통 확률 ${RS.getPiercePercent(lv)}% ➡ 다음 LV.${lv + 1}: ${RS.getPiercePercent(lv + 1)}%`)
+          : (evolved ? evoDef.desc : (lv === 0 ? def.desc : (def.levelUps[lv] || def.desc)));
+
         card.innerHTML = `
           <div class="tree-node-top">
             <img src="${sprites.getIconDataUrl(iconKey, 3)}" alt="" />
@@ -243,7 +249,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
               <div class="tree-node-lv">${lvText}</div>
             </div>
           </div>
-          <div class="tree-node-desc">${evolved ? evoDef.desc : (lv === 0 ? def.desc : (def.levelUps[lv] || def.desc))}</div>
+          <div class="tree-node-desc">${descText}</div>
           ${!unlocked && reqDef ? `<div class="tree-node-req">🔒 선행: ${reqDef.name} LV.${node.reqLv} 필요</div>` : ''}
           ${canUpgrade ? `<div style="margin-top:6px;text-align:right;"><span class="choice-badge" style="background:#2f8f46;">클릭하여 미리 찍기 (-1 PT)</span></div>` : ''}
         `;
@@ -326,7 +332,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         <div class="codex-pair">
           <span class="codex-item">
             <img src="${sprites.getIconDataUrl(wDef.icon, 3)}" alt="" />
-            ${wDef.name} (LV.8 만렙)
+            ${wDef.name} (LV.${wDef.maxLevel} 만렙)
           </span>
           <span>→</span>
           <span class="codex-item codex-evo">
@@ -416,7 +422,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
 
     DATA.SKILL_TREE.forEach((branch) => {
       const col = document.createElement('div');
-      col.className = 'tree-branch';
+      col.className = 'tree-branch' + (branch.nodes.length === 1 ? ' single-node' : '');
       col.innerHTML = `<div class="tree-branch-title" style="color:${branch.color}">${branch.branch}</div>`;
 
       branch.nodes.forEach((node, idx) => {
@@ -445,11 +451,15 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         const iconKey = evolved ? evoDef.icon : def.icon;
         const title = evolved ? `★ ${evoDef.name}` : def.name;
         const lvText = evolved ? '★ 각성 완료 (MAX)' : `LV.${lv} / ${def.maxLevel}`;
-        const nextDesc = evolved
-          ? evoDef.desc
-          : lv === 0
-            ? def.desc
-            : (def.levelUps[lv] || def.desc);
+        const nextDesc = node.id === 'pierce_shot'
+          ? (evolved
+            ? evoDef.desc
+            : `현재 관통 확률 ${RS.getPiercePercent(lv)}% ➡ 다음 LV.${lv + 1}: ${RS.getPiercePercent(lv + 1)}%`)
+          : (evolved
+            ? evoDef.desc
+            : lv === 0
+              ? def.desc
+              : (def.levelUps[lv] || def.desc));
 
         const reqDef = node.reqId ? DATA.WEAPONS[node.reqId] : null;
         card.innerHTML = `
@@ -462,7 +472,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
           </div>
           <div class="tree-node-desc">${nextDesc}</div>
           ${!unlocked && reqDef ? `<div class="tree-node-req">🔒 선행: ${reqDef.name} LV.${node.reqLv} 필요</div>` : ''}
-          ${!evolved ? `<div class="tree-node-evo">★ LV.8 각성: ${evoDef.name}</div>` : ''}
+          ${!evolved ? `<div class="tree-node-evo">★ LV.${def.maxLevel} 각성: ${evoDef.name}</div>` : ''}
           ${canUpgrade ? `<div style="margin-top:6px;text-align:right;"><span class="choice-badge" style="background:#2f8f46;">클릭하여 투자 (-1 PT)</span></div>` : ''}
         `;
 
@@ -536,7 +546,6 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       <div>치명타: <strong>${Math.round(game.getCritChance() * 100)}%</strong></div>
       <div>치명피해: <strong>${Math.round(game.getCritDamageMult() * 100)}%</strong></div>
       <div>이동속도: <strong>${Math.round(game.getSpeed())}</strong></div>
-      <div>쿨타임: <strong>${Math.round(game.getCooldownMult() * 100)}%</strong></div>
       <div>생명력흡수: <strong>${game.getLifesteal().toFixed(1)}%</strong></div>
     `;
   }
@@ -805,7 +814,6 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         <div>치명타: <strong>${Math.round(game.getCritChance() * 100)}%</strong></div>
         <div>치명피해: <strong>${Math.round(game.getCritDamageMult() * 100)}%</strong></div>
         <div>이동속도: <strong>${Math.round(game.getSpeed())}</strong></div>
-        <div>쿨타임: <strong>${Math.round(game.getCooldownMult() * 100)}%</strong></div>
         <div>생명력흡수: <strong>${game.getLifesteal().toFixed(1)}%</strong></div>
         <div>HP재생: <strong>+${game.getEquipBonus('regen')}/초</strong></div>
         <div>골드배율: <strong>${Math.round(game.getGreedMult() * 100)}%</strong></div>
@@ -816,11 +824,10 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         <div>장비 HP: <strong>+${sumStat('maxHp')}</strong></div>
         <div>장비 방어: <strong>+${sumStat('armor')}</strong></div>
         <div>장비 공%: <strong>+${sumStat('might')}%</strong></div>
-        <div>장비 공속: <strong>+${sumStat('atkSpeed')}%</strong></div>
+        <div>장비 공속: <strong>+${sumStat('atkSpeed') + sumStat('cooldown')}%</strong></div>
         <div>장비 치명: <strong>+${sumStat('crit')}%</strong></div>
         <div>장비 치피: <strong>+${sumStat('critDmg')}%</strong></div>
         <div>장비 이속: <strong>+${sumStat('speed')}%</strong></div>
-        <div>장비 쿨감: <strong>-${sumStat('cooldown')}%</strong></div>
         <div>장비 피흡: <strong>+${sumStat('lifesteal')}%</strong></div>
       `;
     }
