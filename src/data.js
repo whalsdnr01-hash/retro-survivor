@@ -304,8 +304,9 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     ],
   };
 
-  // Persistent Save Manager
-  const SAVE_KEY = 'retro_survivor_save_v1';
+  // Persistent Save Manager (v2 Hard Reset for balanced economy & LV.15 skill tree)
+  const SAVE_KEY = 'retro_survivor_save_v2';
+  try { localStorage.removeItem('retro_survivor_save_v1'); } catch (e) {}
   const defaultSave = {
     gold: 0,
     bestTime: 0,
