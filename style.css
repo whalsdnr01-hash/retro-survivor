@@ -1064,11 +1064,32 @@ body {
   color: #ffffff;
 }
 
+@keyframes pointAlertBlink {
+  0% {
+    background: #ff5722;
+    border-color: #ffffff;
+    color: #ffffff;
+    box-shadow: 0 0 14px rgba(255, 217, 59, 0.95), 3px 3px 0 #000;
+    transform: scale(1.07);
+  }
+  50% {
+    background: #ffd93b;
+    border-color: #ff3b3b;
+    color: #14121d;
+    box-shadow: 0 0 22px rgba(255, 87, 34, 0.98), 3px 3px 0 #000;
+    transform: scale(1.0);
+  }
+  100% {
+    background: #ff5722;
+    border-color: #ffffff;
+    color: #ffffff;
+    box-shadow: 0 0 14px rgba(255, 217, 59, 0.95), 3px 3px 0 #000;
+    transform: scale(1.07);
+  }
+}
+
 .tab-switch-btn.has-pts:not(.active) {
-  background: #8c4a12;
-  border-color: #ffd93b;
-  color: #fff;
-  animation: lowHpPulse 0.9s infinite alternate;
+  animation: pointAlertBlink 0.65s infinite;
 }
 
 .next-step-hint {
@@ -1367,10 +1388,7 @@ body {
 }
 
 .stats-hud-btn.has-pts {
-  background: #9e4b16;
-  border-color: #ffd93b;
-  color: #fff;
-  animation: lowHpPulse 0.9s infinite alternate;
+  animation: pointAlertBlink 0.65s infinite;
 }
 
 #modal-stats {
@@ -1456,10 +1474,7 @@ body {
 }
 
 .skills-hud-btn.has-pts {
-  background: #b86a14;
-  border-color: #ffd93b;
-  color: #fff;
-  animation: lowHpPulse 0.9s infinite alternate;
+  animation: pointAlertBlink 0.65s infinite;
 }
 
 #modal-skills {

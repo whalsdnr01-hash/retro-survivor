@@ -70,6 +70,11 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       this.viewW = window.innerWidth;
       this.viewH = window.innerHeight;
+      // Auto zoom-out on mobile screens so character/enemies fit nicely and field of view is wider!
+      const minSide = Math.min(this.viewW, this.viewH);
+      this.camZoom = minSide < 700 ? 0.62 : 1.0;
+      this.worldViewW = this.viewW / this.camZoom;
+      this.worldViewH = this.viewH / this.camZoom;
       this.canvas.width = Math.floor(this.viewW * dpr);
       this.canvas.height = Math.floor(this.viewH * dpr);
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1145,7 +1150,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       const def = DATA.ENEMIES[type];
       const st = this.stage || DATA.STAGES[0];
       const angle = Math.random() * Math.PI * 2;
-      const dist = Math.max(this.viewW, this.viewH) * 0.56 + 60;
+      const dist = Math.max(this.worldViewW || this.viewW, this.worldViewH || this.viewH) * 0.56 + 60;
       const x = customX !== null ? customX : this.player.x + Math.cos(angle) * dist;
       const y = customY !== null ? customY : this.player.y + Math.sin(angle) * dist;
 
@@ -1397,7 +1402,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         const rad = (w.evolved ? 122 : 66 + lv * 4.0) * area;
 
         const visible = this.enemies.filter(
-          (e) => Math.abs(e.x - p.x) < this.viewW * 0.5 && Math.abs(e.y - p.y) < this.viewH * 0.5
+          (e) => Math.abs(e.x - p.x) < (this.worldViewW || this.viewW) * 0.5 && Math.abs(e.y - p.y) < (this.worldViewH || this.viewH) * 0.5
         );
         RS.audio.playBow();
         for (let i = 0; i < zones; i++) {
@@ -1762,9 +1767,9 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         const dist = Math.hypot(dx, dy) || 1;
 
         // Despawn non-boss enemies if way too far
-        if (!e.isBoss && dist > 1300) {
+        if (!e.isBoss && dist > 1500) {
           const a = Math.random() * Math.PI * 2;
-          const r = Math.max(this.viewW, this.viewH) * 0.58 + 50;
+          const r = Math.max(this.worldViewW || this.viewW, this.worldViewH || this.viewH) * 0.58 + 50;
           e.x = p.x + Math.cos(a) * r;
           e.y = p.y + Math.sin(a) * r;
           continue;
@@ -2221,8 +2226,14 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         sy = (Math.random() - 0.5) * this.shakeMag * 2;
       }
 
-      const camX = p.x - this.viewW / 2 + sx;
-      const camY = p.y - this.viewH / 2 + sy;
+      const zoom = this.camZoom || 1.0;
+      const wViewW = this.worldViewW || this.viewW;
+      const wViewH = this.worldViewH || this.viewH;
+      const camX = p.x - wViewW / 2 + sx;
+      const camY = p.y - wViewH / 2 + sy;
+
+      ctx.save();
+      ctx.scale(zoom, zoom);
 
       // 1. Tiled 8-bit Background (Meadow Stage 1 / Volcanic Stage 2 / Ice Citadel Stage 3)
       const tileType = this.stage ? this.stage.tile : 'ground';
@@ -2231,8 +2242,8 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       const th = tile.height;
       const startX = -((Math.floor(camX) % tw + tw) % tw);
       const startY = -((Math.floor(camY) % th + th) % th);
-      for (let y = startY; y < this.viewH + th; y += th) {
-        for (let x = startX; x < this.viewW + tw; x += tw) {
+      for (let y = startY; y < wViewH + th; y += th) {
+        for (let x = startX; x < wViewW + tw; x += tw) {
           ctx.drawImage(tile, x, y);
         }
       }
@@ -2243,7 +2254,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       // 2. Gems
       for (let i = 0; i < this.gems.length; i++) {
         const g = this.gems[i];
-        if (Math.abs(g.x - p.x) > this.viewW * 0.6 || Math.abs(g.y - p.y) > this.viewH * 0.6) continue;
+        if (Math.abs(g.x - p.x) > wViewW * 0.6 || Math.abs(g.y - p.y) > wViewH * 0.6) continue;
         const spr = RS.sprites.get(g.sprite);
         if (spr) ctx.drawImage(spr, g.x - 10, g.y - 10, 20, 20);
       }
@@ -2319,7 +2330,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       // 4. Enemies
       for (let i = 0; i < this.enemies.length; i++) {
         const e = this.enemies[i];
-        if (Math.abs(e.x - p.x) > this.viewW * 0.65 || Math.abs(e.y - p.y) > this.viewH * 0.65) continue;
+        if (Math.abs(e.x - p.x) > wViewW * 0.65 || Math.abs(e.y - p.y) > wViewH * 0.65) continue;
         const spr = RS.sprites.get(`${e.sprite}_${e.animFrame}`, e.flipX, e.flashTimer > 0);
         if (spr) {
           const w = spr.width * e.scale;
@@ -2543,7 +2554,8 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         ctx.fillText(dt.text, dt.x, dt.y);
       }
 
-      ctx.restore();
+      ctx.restore(); // end camera translate
+      ctx.restore(); // end zoom scale
 
       // 13. Screen Flash (Bomb)
       if (this.screenFlash > 0) {
