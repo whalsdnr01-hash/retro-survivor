@@ -10,6 +10,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
   let selectedInvRef = null; // { source: 'bag' | 'equip', uid?: number, slot?: string }
   let lastRenderedStatPts = -1;
   let lastRenderedSkillPts = -1;
+  let closeWarned = false;
   let toastTimer = null;
   let game = null;
 
@@ -372,22 +373,29 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     };
 
     if (key === 'levelup') {
-      titleEl.textContent = '🎉 첫 레벨업! 스킬을 배워보세요!';
+      titleEl.textContent = '🎉 레벨업! 스킬 & 스탯을 함께 올려보세요!';
       bodyEl.innerHTML = `
-        레벨이 오르면 자동으로 <strong>스킬 포인트 +1</strong>과 <strong>스탯 포인트 +3</strong>이 쌓입니다.<br /><br />
-        👉 <strong>T 키</strong> (또는 화면의 <strong>🌳 T</strong> 버튼)를 눌러 원하는 궁수 스킬을 클릭해 배워보세요!
+        레벨이 오를 때마다 <strong>스킬 포인트 +1</strong>과 <strong>스탯 포인트 +3</strong>을 <strong>동시에</strong> 받습니다!<br /><br />
+        👉 <strong>T 키 (🌳 T)</strong>로 새 궁수 스킬을 배우고,<br />
+        👉 <strong>C 키 (📊 C)</strong>로 공격력·공속·체력 스탯도 함께 올려보세요!
       `;
-      const btnGo = document.createElement('button');
-      btnGo.className = 'pixel-btn primary-btn';
-      btnGo.textContent = '🌳 지금 스킬 찍으러 가기 (T)';
-      btnGo.addEventListener('click', () => closeGuide(() => game && game.toggleSkills()));
+      const btnSkill = document.createElement('button');
+      btnSkill.className = 'pixel-btn primary-btn';
+      btnSkill.textContent = '🌳 스킬 찍으러 가기 (T)';
+      btnSkill.addEventListener('click', () => closeGuide(() => game && game.toggleSkills()));
+
+      const btnStat = document.createElement('button');
+      btnStat.className = 'pixel-btn info-btn';
+      btnStat.textContent = '📊 스탯 찍으러 가기 (C)';
+      btnStat.addEventListener('click', () => closeGuide(() => game && game.toggleStats()));
 
       const btnLater = document.createElement('button');
       btnLater.className = 'pixel-btn';
       btnLater.textContent = '알겠어요 (계속 싸우기)';
       btnLater.addEventListener('click', () => closeGuide());
 
-      actEl.appendChild(btnGo);
+      actEl.appendChild(btnSkill);
+      actEl.appendChild(btnStat);
       actEl.appendChild(btnLater);
     } else if (key === 'stats') {
       titleEl.textContent = '📊 스탯 포인트도 올려보세요!';
@@ -504,6 +512,8 @@ window.RetroSurvivor = window.RetroSurvivor || {};
 
   function renderSkillsModal() {
     if (!game || !game.player) return;
+    closeWarned = false;
+    if ($('btn-close-skills')) $('btn-close-skills').textContent = '닫기 (T)';
     const p = game.player;
     $('skills-points').textContent = p.skillPoints;
 
@@ -595,10 +605,28 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         renderSkillsModal();
       }
     });
+
+    // Inline beginner next-step hint: once skills are spent, guide right to Stats!
+    const skHint = $('skills-next-hint');
+    if (skHint) {
+      const show = save.data.beginnerGuide !== false && p.skillPoints === 0 && p.statPoints > 0;
+      if (show) {
+        skHint.innerHTML = `
+          <span>✨ 스킬 완료! 남은 <strong>스탯 +${p.statPoints} PT</strong>도 지금 올려보세요!</span>
+          <button id="btn-hint-go-stats" class="pixel-btn sm-btn gold-btn">📊 스탯 찍으러 가기 →</button>
+        `;
+        skHint.classList.remove('hidden');
+        $('btn-hint-go-stats').addEventListener('click', () => game && game.toggleStats());
+      } else {
+        skHint.classList.add('hidden');
+      }
+    }
   }
 
   function renderStatsModal() {
     if (!game || !game.player) return;
+    closeWarned = false;
+    if ($('btn-close-stats')) $('btn-close-stats').textContent = '닫기 (C)';
     const p = game.player;
     $('stats-points').textContent = p.statPoints;
 
@@ -638,6 +666,22 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       <div>이동속도: <strong>${Math.round(game.getSpeed())}</strong></div>
       <div>생명력흡수: <strong>${game.getLifesteal().toFixed(1)}%</strong></div>
     `;
+
+    // Inline beginner next-step hint: if stats done (or open) and skill points remain
+    const stHint = $('stats-next-hint');
+    if (stHint) {
+      const show = save.data.beginnerGuide !== false && p.statPoints === 0 && p.skillPoints > 0;
+      if (show) {
+        stHint.innerHTML = `
+          <span>✨ 스탯 완료! 남은 <strong>스킬 +${p.skillPoints} PT</strong>도 지금 배워보세요!</span>
+          <button id="btn-hint-go-skills" class="pixel-btn sm-btn primary-btn">🌳 스킬 찍으러 가기 →</button>
+        `;
+        stHint.classList.remove('hidden');
+        $('btn-hint-go-skills').addEventListener('click', () => game && game.toggleSkills());
+      } else {
+        stHint.classList.add('hidden');
+      }
+    }
   }
 
   // --- HUD RENDERING ---
@@ -672,11 +716,25 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       renderStatsModal();
     }
 
-    // Beginner Guide HUD Callout Bubbles
+    // Beginner Guide HUD Callout Bubbles (show both Skills & Stats simultaneously when points exist!)
     const guideOn = save.data.beginnerGuide !== false;
     if ($('tip-skills')) $('tip-skills').classList.toggle('hidden', !(guideOn && p.skillPoints > 0 && !engine.skillsOpen));
-    if ($('tip-stats')) $('tip-stats').classList.toggle('hidden', !(guideOn && p.statPoints >= 3 && p.skillPoints === 0 && !engine.statsOpen));
+    if ($('tip-stats')) $('tip-stats').classList.toggle('hidden', !(guideOn && p.statPoints > 0 && !engine.statsOpen));
     if ($('tip-inv')) $('tip-inv').classList.toggle('hidden', !(guideOn && hasBetterGear && !engine.inventoryOpen));
+
+    // Sync unified 3-tab badges inside Skills / Stats / Inventory modals
+    document.querySelectorAll('.tab-badge-sk').forEach((el) => {
+      el.textContent = p.skillPoints > 0 ? `+${p.skillPoints}` : '0';
+      if (el.parentElement) el.parentElement.classList.toggle('has-pts', p.skillPoints > 0);
+    });
+    document.querySelectorAll('.tab-badge-st').forEach((el) => {
+      el.textContent = p.statPoints > 0 ? `+${p.statPoints}` : '0';
+      if (el.parentElement) el.parentElement.classList.toggle('has-pts', p.statPoints > 0);
+    });
+    document.querySelectorAll('.tab-badge-inv').forEach((el) => {
+      el.textContent = hasBetterGear ? '⬆' : p.inventory.length;
+      if (el.parentElement) el.parentElement.classList.toggle('has-pts', hasBetterGear);
+    });
 
     // Player HP Bar HUD
     const hpPct = Math.max(0, Math.min(100, (p.hp / p.maxHp) * 100));
@@ -867,6 +925,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
 
   function renderInventoryModal(titlePreview = false) {
     const inGame = !titlePreview && game && game.player && game.state !== 'title';
+    if ($('inv-switch-tabs')) $('inv-switch-tabs').classList.toggle('hidden', !inGame);
     const eq = inGame ? game.player.equipment : (save.data.equipment || {});
     const bag = inGame ? game.player.inventory : [];
     $('inv-gold').textContent = inGame ? game.runGold : save.data.gold;
@@ -1147,10 +1206,6 @@ window.RetroSurvivor = window.RetroSurvivor || {};
           $('modal-skills').classList.remove('hidden');
         } else {
           $('modal-skills').classList.add('hidden');
-          // After first skill point is spent and user closes skill tree, gently guide to Stats (C)!
-          if (game && game.player && game.player.statPoints >= 3 && game.state === 'playing') {
-            game.triggerGuide('stats');
-          }
         }
       },
       onGuideTrigger: showContextualGuide,
@@ -1186,6 +1241,17 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         audio.playClick();
       }
     });
+
+    // Unified 3-tab switcher clicks inside Skills / Stats / Inventory modals
+    document.querySelectorAll('.tab-switch-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!game || game.state === 'title') return;
+        const target = btn.getAttribute('data-switch');
+        if (target === 'skills' && !game.skillsOpen) game.toggleSkills();
+        else if (target === 'stats' && !game.statsOpen) game.toggleStats();
+        else if (target === 'inv' && !game.inventoryOpen) game.toggleInventory();
+      });
+    });
     syncStatsPauseUI();
     syncSkillsPauseUI();
 
@@ -1208,13 +1274,49 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       if (game) game.toggleSkills();
     });
     $('btn-close-skills').addEventListener('click', () => {
-      if (game) game.toggleSkills();
+      if (!game || !game.player) return;
+      const p = game.player;
+      if (save.data.beginnerGuide !== false && (p.skillPoints > 0 || p.statPoints > 0) && !closeWarned) {
+        closeWarned = true;
+        audio.playClick();
+        $('btn-close-skills').textContent = '⚠ 포인트 남음! 그래도 닫기';
+        const skHint = $('skills-next-hint');
+        if (skHint) {
+          skHint.innerHTML = `
+            <span>⚠ 아직 안 찍은 포인트(스킬 <strong>+${p.skillPoints}</strong> · 스탯 <strong>+${p.statPoints}</strong>)가 남았어요!</span>
+            ${p.statPoints > 0 ? `<button id="btn-hint-go-stats-warn" class="pixel-btn sm-btn gold-btn">📊 스탯 찍으러 가기 →</button>` : ''}
+          `;
+          skHint.classList.remove('hidden');
+          const b = $('btn-hint-go-stats-warn');
+          if (b) b.addEventListener('click', () => game && game.toggleStats());
+        }
+        return;
+      }
+      game.toggleSkills();
     });
     $('btn-stats-hud').addEventListener('click', () => {
       if (game) game.toggleStats();
     });
     $('btn-close-stats').addEventListener('click', () => {
-      if (game) game.toggleStats();
+      if (!game || !game.player) return;
+      const p = game.player;
+      if (save.data.beginnerGuide !== false && (p.skillPoints > 0 || p.statPoints > 0) && !closeWarned) {
+        closeWarned = true;
+        audio.playClick();
+        $('btn-close-stats').textContent = '⚠ 포인트 남음! 그래도 닫기';
+        const stHint = $('stats-next-hint');
+        if (stHint) {
+          stHint.innerHTML = `
+            <span>⚠ 아직 안 찍은 포인트(스킬 <strong>+${p.skillPoints}</strong> · 스탯 <strong>+${p.statPoints}</strong>)가 남았어요!</span>
+            ${p.skillPoints > 0 ? `<button id="btn-hint-go-skills-warn" class="pixel-btn sm-btn primary-btn">🌳 스킬 찍으러 가기 →</button>` : ''}
+          `;
+          stHint.classList.remove('hidden');
+          const b = $('btn-hint-go-skills-warn');
+          if (b) b.addEventListener('click', () => game && game.toggleSkills());
+        }
+        return;
+      }
+      game.toggleStats();
     });
 
     $('btn-start').addEventListener('click', startSelectedRun);

@@ -1042,6 +1042,52 @@ body {
   text-align: left;
 }
 
+/* Unified 3-Tab Switcher inside Skills / Stats / Inventory Modals */
+.panel-switch-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.tab-switch-btn {
+  padding: 7px 6px;
+  font-size: 12px;
+  background: #1c2038;
+  border-color: #4c5478;
+  color: #c7cce0;
+}
+
+.tab-switch-btn.active {
+  background: #2f5c9e;
+  border-color: #ffffff;
+  color: #ffffff;
+}
+
+.tab-switch-btn.has-pts:not(.active) {
+  background: #8c4a12;
+  border-color: #ffd93b;
+  color: #fff;
+  animation: lowHpPulse 0.9s infinite alternate;
+}
+
+.next-step-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: rgba(47, 143, 70, 0.22);
+  border: 2px solid #ffd93b;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #fff3c4;
+  text-align: left;
+  animation: lowHpPulse 0.95s infinite alternate;
+}
+
 /* --- DIABLO-STYLE INVENTORY MODAL --- */
 .inv-panel {
   width: min(860px, 96vw);

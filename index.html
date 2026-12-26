@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>8-BIT QUEST SURVIVORS</title>
-  <link rel="stylesheet" href="style.css?v=guide1" />
+  <link rel="stylesheet" href="style.css?v=guide5" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -169,6 +169,11 @@
   <!-- T-KEY DIABLO-STYLE SKILL TREE MODAL -->
   <div id="modal-skills" class="overlay-screen hidden">
     <div class="pixel-panel modal-panel skills-panel">
+      <div class="panel-switch-tabs">
+        <button class="pixel-btn sm-btn tab-switch-btn active" data-switch="skills">🌳 스킬 (T) <span class="tab-badge-sk">0</span></button>
+        <button class="pixel-btn sm-btn tab-switch-btn" data-switch="stats">📊 스탯 (C) <span class="tab-badge-st">0</span></button>
+        <button class="pixel-btn sm-btn tab-switch-btn" data-switch="inv">🎒 장비 (I) <span class="tab-badge-inv">0</span></button>
+      </div>
       <div class="modal-header">
         <h2>🌳 궁수 스킬 트리 <span class="inv-key-hint">[T / ESC 닫기]</span></h2>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -180,6 +185,7 @@
       <div id="skill-tree-grid" class="skill-tree-grid"></div>
 
       <div id="skill-mastery-bar" class="skill-mastery-bar"></div>
+      <div id="skills-next-hint" class="next-step-hint hidden"></div>
 
       <div class="modal-footer">
         <button id="btn-close-skills" class="pixel-btn primary-btn">닫기 (T)</button>
@@ -190,6 +196,11 @@
   <!-- CHARACTER STATS MODAL (C KEY) -->
   <div id="modal-stats" class="overlay-screen hidden">
     <div class="pixel-panel modal-panel stats-panel">
+      <div class="panel-switch-tabs">
+        <button class="pixel-btn sm-btn tab-switch-btn" data-switch="skills">🌳 스킬 (T) <span class="tab-badge-sk">0</span></button>
+        <button class="pixel-btn sm-btn tab-switch-btn active" data-switch="stats">📊 스탯 (C) <span class="tab-badge-st">0</span></button>
+        <button class="pixel-btn sm-btn tab-switch-btn" data-switch="inv">🎒 장비 (I) <span class="tab-badge-inv">0</span></button>
+      </div>
       <div class="modal-header">
         <h2>📊 캐릭터 스탯 <span class="inv-key-hint">[C / ESC 닫기]</span></h2>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -202,6 +213,7 @@
 
       <div class="inv-sub-title" style="margin-top:12px;text-align:left;">현재 최종 능력치 (장비 + 스탯 합산)</div>
       <div id="stats-summary-box" class="inv-stats-box" style="margin-bottom:12px;"></div>
+      <div id="stats-next-hint" class="next-step-hint hidden"></div>
 
       <div class="modal-footer">
         <button id="btn-close-stats" class="pixel-btn primary-btn">닫기 (C)</button>
@@ -212,6 +224,11 @@
   <!-- DIABLO-STYLE INVENTORY & EQUIPMENT MODAL (I KEY) -->
   <div id="modal-inventory" class="overlay-screen hidden">
     <div class="pixel-panel modal-panel inv-panel">
+      <div id="inv-switch-tabs" class="panel-switch-tabs">
+        <button class="pixel-btn sm-btn tab-switch-btn" data-switch="skills">🌳 스킬 (T) <span class="tab-badge-sk">0</span></button>
+        <button class="pixel-btn sm-btn tab-switch-btn" data-switch="stats">📊 스탯 (C) <span class="tab-badge-st">0</span></button>
+        <button class="pixel-btn sm-btn tab-switch-btn active" data-switch="inv">🎒 장비 (I) <span class="tab-badge-inv">0</span></button>
+      </div>
       <div class="modal-header">
         <h2>🎒 장비 &amp; 인벤토리 <span class="inv-key-hint">[I / ESC 닫기]</span></h2>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -340,10 +357,10 @@
   </div>
 
   <!-- Scripts loaded in order so index.html works directly via file:// without CORS issues -->
-  <script src="src/audio.js?v=guide1"></script>
-  <script src="src/sprites.js?v=guide1"></script>
-  <script src="src/data.js?v=guide1"></script>
-  <script src="src/game.js?v=guide1"></script>
-  <script src="src/ui.js?v=guide1"></script>
+  <script src="src/audio.js?v=guide5"></script>
+  <script src="src/sprites.js?v=guide5"></script>
+  <script src="src/data.js?v=guide5"></script>
+  <script src="src/game.js?v=guide5"></script>
+  <script src="src/ui.js?v=guide5"></script>
 </body>
 </html>
