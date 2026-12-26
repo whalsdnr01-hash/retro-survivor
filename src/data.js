@@ -182,6 +182,18 @@ window.RetroSurvivor = window.RetroSurvivor || {};
           '화살비 강화 (폭격 지점·범위·데미지 증가)',
         ],
       },
+      power_shot: {
+        id: 'power_shot',
+        name: '강력한 일격',
+        icon: 'icon_powershot',
+        maxLevel: 15,
+        evolveTo: 'godslayer_shot',
+        desc: '보스를 최우선 조준! 일반 화살 3배 폭의 거대한 한 줄기 100% 관통 저격 화살을 발사합니다.',
+        levelUps: [
+          '보스 우선 조준 · 3배 폭 · 100% 관통 초강력 한 줄기 저격!',
+          '강력한 일격 데미지 & 치명타 보너스 대폭 강화!',
+        ],
+      },
     },
 
     EVOLUTIONS: {
@@ -233,6 +245,14 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         icon: 'icon_starfall',
         desc: '별빛 화살 폭풍이 화면 전역에 쏟아져 적을 초토화하고 적중 시 HP를 회복합니다!',
       },
+      godslayer_shot: {
+        id: 'godslayer_shot',
+        baseWeapon: 'power_shot',
+        passiveId: 'ring',
+        name: '신멸의 일격',
+        icon: 'icon_godslayer',
+        desc: '보스 최우선 조준! 화면을 가르는 초거대 100% 관통 광선 화살을 발사하며 보스에게 +35% 추가 피해!',
+      },
     },
 
     SKILL_TREE: [
@@ -241,6 +261,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         color: '#8df556',
         nodes: [
           { id: 'multi_shot', tier: 1, reqId: null, reqLv: 0 },
+          { id: 'power_shot', tier: 2, reqId: 'multi_shot', reqLv: 3 },
         ],
       },
       {
@@ -326,6 +347,8 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     pauseOnInventory: true,
     pauseOnStats: true,
     pauseOnSkills: true,
+    beginnerGuide: true,
+    tutorialSeen: { levelup: false, stats: false, loot: false },
   };
 
   RS.save = {
@@ -357,6 +380,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
               mastery: sb.mastery || 0,
               stats: Object.assign({}, defaultSave.startBuild.stats, sb.stats || {}),
             },
+            tutorialSeen: Object.assign({}, defaultSave.tutorialSeen, parsed.tutorialSeen || {}),
           });
         } else {
           this.data = JSON.parse(JSON.stringify(defaultSave));
@@ -389,6 +413,18 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     },
     setPauseOnSkills(enabled) {
       this.data.pauseOnSkills = !!enabled;
+      this.persist();
+    },
+    setBeginnerGuide(enabled) {
+      this.data.beginnerGuide = !!enabled;
+      if (enabled) {
+        this.data.tutorialSeen = { levelup: false, stats: false, loot: false };
+      }
+      this.persist();
+    },
+    markTutorialSeen(key) {
+      if (!this.data.tutorialSeen) this.data.tutorialSeen = { levelup: false, stats: false, loot: false };
+      this.data.tutorialSeen[key] = true;
       this.persist();
     },
     getStartBudget() {

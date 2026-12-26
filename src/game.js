@@ -192,7 +192,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         greedMult: 1 + (up.greed || 0) * 0.2,
         level: startLv,
         exp: 0,
-        expNext: Math.floor(12 + startLv * 9 + Math.pow(startLv, 1.38) * 2.5),
+        expNext: this.getExpNext(startLv),
         invuln: 0,
         flashTimer: 0,
         animTimer: 0,
@@ -263,7 +263,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     }
 
     resume() {
-      if (this.state !== 'paused' && this.state !== 'levelup' && this.state !== 'chest' && this.state !== 'inventory' && this.state !== 'stats' && this.state !== 'skills') return;
+      if (this.state !== 'paused' && this.state !== 'levelup' && this.state !== 'chest' && this.state !== 'inventory' && this.state !== 'stats' && this.state !== 'skills' && this.state !== 'guide') return;
       this.state = 'playing';
       this.inventoryOpen = false;
       this.statsOpen = false;
@@ -540,6 +540,79 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       RS.audio.playEquip();
       if (this.callbacks.onHudUpdate) this.callbacks.onHudUpdate(this);
       return destSlot;
+    }
+
+    isUpgradeItem(item) {
+      if (!item || !this.player) return false;
+      const eq = this.player.equipment;
+      const ilv = RS.loot.getItemLevel(item);
+      if (item.slot === 'ring') {
+        if (!eq.ring1 || !eq.ring2) return true;
+        const minRingIlv = Math.min(RS.loot.getItemLevel(eq.ring1), RS.loot.getItemLevel(eq.ring2));
+        return ilv > minRingIlv;
+      }
+      const cur = eq[item.slot];
+      if (!cur) return true;
+      return ilv > RS.loot.getItemLevel(cur);
+    }
+
+    hasBetterGearInBag() {
+      if (!this.player || !this.player.inventory) return false;
+      return this.player.inventory.some((it) => this.isUpgradeItem(it));
+    }
+
+    autoEquipBestGear() {
+      const p = this.player;
+      if (!p || !p.inventory || p.inventory.length === 0) return 0;
+      let equippedCount = 0;
+      let changed = true;
+      while (changed) {
+        changed = false;
+        // Find best upgrade candidate in bag
+        let bestItem = null;
+        let bestGain = 0;
+        let bestSlot = null;
+        for (let i = 0; i < p.inventory.length; i++) {
+          const it = p.inventory[i];
+          const ilv = RS.loot.getItemLevel(it);
+          if (it.slot === 'ring') {
+            if (!p.equipment.ring1) {
+              if (ilv > bestGain) { bestGain = ilv; bestItem = it; bestSlot = 'ring1'; }
+            } else if (!p.equipment.ring2) {
+              if (ilv > bestGain) { bestGain = ilv; bestItem = it; bestSlot = 'ring2'; }
+            } else {
+              const r1 = RS.loot.getItemLevel(p.equipment.ring1);
+              const r2 = RS.loot.getItemLevel(p.equipment.ring2);
+              const target = r1 <= r2 ? 'ring1' : 'ring2';
+              const diff = ilv - Math.min(r1, r2);
+              if (diff > bestGain) { bestGain = diff; bestItem = it; bestSlot = target; }
+            }
+          } else {
+            const cur = p.equipment[it.slot];
+            const diff = cur ? ilv - RS.loot.getItemLevel(cur) : ilv;
+            if (diff > bestGain) { bestGain = diff; bestItem = it; bestSlot = it.slot; }
+          }
+        }
+        if (bestItem && bestSlot) {
+          this.equipItem(bestItem.uid, bestSlot);
+          equippedCount++;
+          changed = true;
+        }
+      }
+      return equippedCount;
+    }
+
+    triggerGuide(key) {
+      if (RS.save.data.beginnerGuide === false) return false;
+      const seen = RS.save.data.tutorialSeen || {};
+      if (seen[key]) return false;
+      if (this.state !== 'playing') return false;
+      RS.save.markTutorialSeen(key);
+      this.state = 'guide';
+      if (this.callbacks.onGuideTrigger) {
+        this.callbacks.onGuideTrigger(key, this);
+      }
+      return true;
     }
 
     unequipSlot(slot) {
@@ -1275,6 +1348,47 @@ window.RetroSurvivor = window.RetroSurvivor || {};
             color: w.evolved ? '#66f0ff' : '#ffe44d',
           });
         }
+      } else if (id === 'power_shot') {
+        const baseCd = w.evolved ? 1.15 : Math.max(1.35, 2.35 - lv * 0.065);
+        w.cdTimer = baseCd * cdMult;
+        const dmg = (w.evolved ? 290 : 48 + lv * 11) * might;
+        // 3x normal arrow width (normal arrow radius is 7 -> 21, evolved 28!)
+        const rad = (w.evolved ? 28 : 21) * area;
+
+        // Prioritize Boss enemies if any boss is present!
+        let bossTarget = null;
+        let bestBossD = 900 * 900;
+        for (let i = 0; i < this.enemies.length; i++) {
+          const e = this.enemies[i];
+          if (e.isBoss && e.hp > 0) {
+            const d2 = (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
+            if (d2 < bestBossD) {
+              bestBossD = d2;
+              bossTarget = e;
+            }
+          }
+        }
+        const target = bossTarget || aimTarget;
+        const ang = target
+          ? Math.atan2(target.y - p.y, target.x - p.x)
+          : Math.atan2(p.facingY, p.facingX);
+
+        RS.audio.playBow();
+        this.projectiles.push({
+          kind: w.evolved ? 'godslayer_arrow' : 'power_arrow',
+          x: p.x,
+          y: p.y,
+          vx: Math.cos(ang) * (w.evolved ? 860 : 740) * projSpd,
+          vy: Math.sin(ang) * (w.evolved ? 860 : 740) * projSpd,
+          angle: ang,
+          damage: dmg,
+          bossBonus: w.evolved ? 1.35 : 1.15,
+          radius: rad,
+          pierceChance: 1.0, // Always 100% pierce from LV.1!
+          life: 1.4,
+          hitIds: new Set(),
+          color: w.evolved ? '#ff55cc' : '#ff6622',
+        });
       } else if (id === 'arrow_rain') {
         const baseCd = w.evolved ? 1.4 : Math.max(1.65, 3.0 - lv * 0.09);
         w.cdTimer = baseCd * cdMult;
@@ -1600,10 +1714,10 @@ window.RetroSurvivor = window.RetroSurvivor || {};
               this.damageEnemy(e, pr.damage, 70, pr.x, pr.y);
               this.triggerChainLightning(e, pr.damage, pr.chains, pr.chainRange, pr.kind === 'tempest_arrow');
             } else {
-              // Multi-shot / Pierce-shot
-              const extraCrit = pr.bonusCrit && Math.random() < pr.bonusCrit ? 1.5 : 1.0;
-              const kb = (pr.kind === 'pierce_arrow' || pr.kind === 'railgun_arrow') ? 130 : 75;
-              this.damageEnemy(e, pr.damage * extraCrit, kb, pr.x, pr.y);
+              // Multi-shot / Power-shot
+              const bossMult = (pr.bossBonus && e.isBoss) ? pr.bossBonus : 1.0;
+              const kb = (pr.kind === 'power_arrow' || pr.kind === 'godslayer_arrow') ? 160 : 75;
+              this.damageEnemy(e, pr.damage * bossMult, kb, pr.x, pr.y);
             }
 
             // Percentage-based Pierce Roll (5% at LV.1 -> 100% at LV.15)
@@ -1906,13 +2020,19 @@ window.RetroSurvivor = window.RetroSurvivor || {};
               life: 1.1,
               vy: -28,
             });
-            if (this.callbacks.onLootPickup) this.callbacks.onLootPickup(drop.item);
+            if (this.callbacks.onLootPickup) this.callbacks.onLootPickup(drop.item, this.isUpgradeItem(drop.item));
+            this.triggerGuide('loot');
           } else if (!drop.fullWarned) {
             drop.fullWarned = true;
             this.showBanner('🎒 가방이 가득 찼습니다! (I키로 정리하세요)');
           }
         }
       }
+    }
+
+    getExpNext(lv) {
+      const base = Math.floor(12 + lv * 9 + Math.pow(lv, 1.38) * 2.5);
+      return lv >= 20 ? base * 2 : base;
     }
 
     gainExp(val) {
@@ -1925,7 +2045,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         p.skillPoints += 1;
         p.statPoints += 3;
         leveled++;
-        p.expNext = Math.floor(12 + p.level * 9 + Math.pow(p.level, 1.38) * 2.5);
+        p.expNext = this.getExpNext(p.level);
       }
       if (leveled > 0) {
         RS.audio.playLevelUp();
@@ -1938,6 +2058,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
           life: 1.25,
           vy: -26,
         });
+        this.triggerGuide('levelup');
       }
     }
 
@@ -1946,7 +2067,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       p.exp -= p.expNext;
       p.level++;
       p.statPoints += 3;
-      p.expNext = Math.floor(12 + p.level * 9 + Math.pow(p.level, 1.38) * 2.5);
+      p.expNext = this.getExpNext(p.level);
       this.openLevelUpChoices();
     }
 
@@ -2301,16 +2422,22 @@ window.RetroSurvivor = window.RetroSurvivor || {};
         ctx.save();
         ctx.translate(pr.x, pr.y);
         ctx.rotate(pr.angle || 0);
-        if (pr.kind === 'railgun_arrow') {
-          ctx.fillStyle = 'rgba(78, 232, 255, 0.55)';
-          ctx.fillRect(-34, -8, 56, 16);
+        if (pr.kind === 'godslayer_arrow') {
+          // Massive 3x+ evolved beam arrow
+          ctx.fillStyle = 'rgba(255, 59, 141, 0.45)';
+          ctx.fillRect(-44, -22, 82, 44);
+          ctx.fillStyle = '#ff88dd';
+          ctx.fillRect(-38, -12, 72, 24);
           ctx.fillStyle = '#ffffff';
-          ctx.fillRect(-28, -3, 48, 6);
-        } else if (pr.kind === 'pierce_arrow') {
-          ctx.fillStyle = pr.color;
-          ctx.fillRect(-20, -3, 34, 6);
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(10, -5, 8, 10);
+          ctx.fillRect(-32, -5, 64, 10);
+        } else if (pr.kind === 'power_arrow') {
+          // Thick 3x-width piercing beam arrow (radius 21)
+          ctx.fillStyle = 'rgba(255, 110, 34, 0.42)';
+          ctx.fillRect(-36, -16, 66, 32);
+          ctx.fillStyle = '#ff9922';
+          ctx.fillRect(-32, -9, 58, 18);
+          ctx.fillStyle = '#fff3c4';
+          ctx.fillRect(-26, -4, 52, 8);
         } else if (pr.kind === 'fire_arrow' || pr.kind === 'phoenix_arrow') {
           ctx.fillStyle = pr.color;
           ctx.fillRect(-16, -4, 28, 8);

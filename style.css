@@ -946,19 +946,100 @@ body {
   color: #ffd93b;
 }
 
-/* Loot Pickup Toast */
+/* Loot Pickup Toast (Interactive for one-click Quick Equip!) */
 .loot-toast {
   position: fixed;
   bottom: 84px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(16, 13, 24, 0.94);
+  background: rgba(16, 13, 24, 0.95);
   border: 2px solid #ffd93b;
   padding: 7px 14px;
   font-size: 13px;
   font-weight: 900;
   box-shadow: 3px 3px 0 #000;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+  z-index: 18;
+}
+
+.toast-equip-btn {
+  padding: 3px 9px;
+  font-size: 12px;
+  background: #2f8f46;
+  border: 2px solid #ffd93b;
+  color: #fff;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.toast-equip-btn:hover {
+  filter: brightness(1.18);
+}
+
+/* Beginner HUD Callout Bubbles */
+.hud-guide-anchor {
+  position: relative;
+}
+
+.hud-callout {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: #ffd93b;
+  color: #14121d;
+  border: 2px solid #14121d;
+  box-shadow: 2px 2px 0 #000;
+  padding: 3px 7px;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 25;
+  animation: calloutBounce 0.85s infinite alternate;
+}
+
+.hud-callout.gear-callout {
+  background: #47ff6b;
+}
+
+@keyframes calloutBounce {
+  from { transform: translate(-50%, 0); }
+  to { transform: translate(-50%, 4px); }
+}
+
+.inv-hud-btn.has-upgrade {
+  background: #2f7a3e;
+  border-color: #47ff6b;
+  animation: lowHpPulse 0.9s infinite alternate;
+}
+
+/* Contextual Beginner Guide Modal */
+.guide-panel {
+  border-color: #4ee8ff;
+  box-shadow: 0 0 22px rgba(78, 232, 255, 0.38), 8px 8px 0 #000;
+}
+
+.guide-title {
+  font-size: 20px;
+  font-weight: 900;
+  color: #ffd93b;
+  text-shadow: 2px 2px 0 #000;
+  margin-bottom: 12px;
+}
+
+.guide-body {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #e4e8f7;
+  background: #121526;
+  border: 2px solid #3c456b;
+  padding: 12px 14px;
+  text-align: left;
 }
 
 /* --- DIABLO-STYLE INVENTORY MODAL --- */
@@ -1641,6 +1722,14 @@ body {
     right: 6px;
     padding: 7px 7px;
     font-size: 11px;
+  }
+
+  /* On mobile bottom dock, flip callout bubbles upward! */
+  .hud-callout {
+    top: auto;
+    bottom: calc(100% + 8px);
+    font-size: 10px;
+    padding: 2px 5px;
   }
 
   /* Lift Player HP bar above the Mobile Bottom Dock */

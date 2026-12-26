@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>8-BIT QUEST SURVIVORS</title>
-  <link rel="stylesheet" href="style.css?v=reset2" />
+  <link rel="stylesheet" href="style.css?v=guide1" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -34,9 +34,18 @@
           <span id="hud-speed-val" class="speed-val">1x</span>
           <button id="btn-speed-up" class="pixel-btn speed-step-btn" title="배속 높이기 (>)">&gt;</button>
         </div>
-        <button id="btn-skills-hud" class="pixel-btn sm-btn skills-hud-btn" title="스킬 트리 (T)">🌳 T <span id="hud-skill-pts">0</span></button>
-        <button id="btn-stats-hud" class="pixel-btn sm-btn stats-hud-btn" title="캐릭터 스탯 분배 (C)">📊 C <span id="hud-stat-pts">0</span></button>
-        <button id="btn-inv-hud" class="pixel-btn sm-btn inv-hud-btn" title="장비/인벤토리 (I)">🎒 I <span id="hud-bag-count">0</span></button>
+        <button id="btn-skills-hud" class="pixel-btn sm-btn skills-hud-btn hud-guide-anchor" title="스킬 트리 (T)">
+          🌳 T <span id="hud-skill-pts">0</span>
+          <span id="tip-skills" class="hud-callout hidden">👆 스킬 찍기!</span>
+        </button>
+        <button id="btn-stats-hud" class="pixel-btn sm-btn stats-hud-btn hud-guide-anchor" title="캐릭터 스탯 분배 (C)">
+          📊 C <span id="hud-stat-pts">0</span>
+          <span id="tip-stats" class="hud-callout hidden">👆 스탯 찍기!</span>
+        </button>
+        <button id="btn-inv-hud" class="pixel-btn sm-btn inv-hud-btn hud-guide-anchor" title="장비/인벤토리 (I)">
+          🎒 I <span id="hud-bag-count">0</span>
+          <span id="tip-inv" class="hud-callout gear-callout hidden">⬆ 더 좋은 장비!</span>
+        </button>
         <button id="btn-mute-hud" class="pixel-btn sm-btn" title="사운드 토글">🔊</button>
         <button id="btn-pause-hud" class="pixel-btn sm-btn" title="일시정지 (ESC)">⏸</button>
       </div>
@@ -94,6 +103,7 @@
         <button id="btn-shop" class="pixel-btn gold-btn">💰 영구 강화 상점</button>
         <button id="btn-title-gear" class="pixel-btn inv-hud-btn">🎒 장착 장비</button>
         <button id="btn-codex" class="pixel-btn info-btn">📖 스킬 업그레이드 도감</button>
+        <button id="btn-guide-title" class="pixel-btn">💡 초보자 가이드 ON</button>
         <button id="btn-mute-title" class="pixel-btn">🔊 사운드 ON</button>
       </div>
 
@@ -243,7 +253,8 @@
         <div class="detail-empty">아이템을 클릭하면 상세 옵션 확인, 장착 또는 판매를 할 수 있습니다.</div>
       </div>
 
-      <div class="modal-footer">
+      <div class="modal-footer" style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
+        <button id="btn-auto-equip-best" class="pixel-btn gold-btn">⭐ 최고 장비 자동 장착</button>
         <button id="btn-close-inv" class="pixel-btn primary-btn">닫기 (I)</button>
       </div>
     </div>
@@ -285,6 +296,7 @@
       <h2>⏸ 일시정지</h2>
       <div class="pause-actions">
         <button id="btn-resume" class="pixel-btn primary-btn">▶ 계속하기</button>
+        <button id="btn-guide-pause" class="pixel-btn">💡 초보자 가이드 ON</button>
         <button id="btn-pause-codex" class="pixel-btn info-btn">📖 스킬 업그레이드 도감</button>
         <button id="btn-pause-quit" class="pixel-btn danger-btn">타이틀로 돌아가기</button>
       </div>
@@ -306,6 +318,15 @@
     </div>
   </div>
 
+  <!-- CONTEXTUAL BEGINNER GUIDE MODAL (First-time situational tips) -->
+  <div id="modal-guide" class="overlay-screen hidden" style="z-index:35;">
+    <div class="pixel-panel modal-panel sm-panel guide-panel">
+      <div id="guide-title" class="guide-title">💡 초보자 가이드</div>
+      <div id="guide-body" class="guide-body"></div>
+      <div id="guide-actions" class="pause-actions"></div>
+    </div>
+  </div>
+
   <!-- GAME OVER / VICTORY MODAL -->
   <div id="modal-result" class="overlay-screen hidden">
     <div class="pixel-panel modal-panel sm-panel">
@@ -319,10 +340,10 @@
   </div>
 
   <!-- Scripts loaded in order so index.html works directly via file:// without CORS issues -->
-  <script src="src/audio.js?v=reset2"></script>
-  <script src="src/sprites.js?v=reset2"></script>
-  <script src="src/data.js?v=reset2"></script>
-  <script src="src/game.js?v=reset2"></script>
-  <script src="src/ui.js?v=reset2"></script>
+  <script src="src/audio.js?v=guide1"></script>
+  <script src="src/sprites.js?v=guide1"></script>
+  <script src="src/data.js?v=guide1"></script>
+  <script src="src/game.js?v=guide1"></script>
+  <script src="src/ui.js?v=guide1"></script>
 </body>
 </html>

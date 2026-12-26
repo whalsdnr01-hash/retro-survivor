@@ -352,6 +352,96 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     $('btn-mute-hud').textContent = muted ? '🔇' : '🔊';
   }
 
+  function updateGuideButtons() {
+    const on = save.data.beginnerGuide !== false;
+    if ($('btn-guide-title')) $('btn-guide-title').textContent = on ? '💡 초보자 가이드 ON' : '💡 초보자 가이드 OFF';
+    if ($('btn-guide-pause')) $('btn-guide-pause').textContent = on ? '💡 초보자 가이드 ON' : '💡 초보자 가이드 OFF';
+  }
+
+  function showContextualGuide(key) {
+    const titleEl = $('guide-title');
+    const bodyEl = $('guide-body');
+    const actEl = $('guide-actions');
+    actEl.innerHTML = '';
+
+    const closeGuide = (afterAction) => {
+      audio.playClick();
+      $('modal-guide').classList.add('hidden');
+      if (game) game.resume();
+      if (afterAction) afterAction();
+    };
+
+    if (key === 'levelup') {
+      titleEl.textContent = '🎉 첫 레벨업! 스킬을 배워보세요!';
+      bodyEl.innerHTML = `
+        레벨이 오르면 자동으로 <strong>스킬 포인트 +1</strong>과 <strong>스탯 포인트 +3</strong>이 쌓입니다.<br /><br />
+        👉 <strong>T 키</strong> (또는 화면의 <strong>🌳 T</strong> 버튼)를 눌러 원하는 궁수 스킬을 클릭해 배워보세요!
+      `;
+      const btnGo = document.createElement('button');
+      btnGo.className = 'pixel-btn primary-btn';
+      btnGo.textContent = '🌳 지금 스킬 찍으러 가기 (T)';
+      btnGo.addEventListener('click', () => closeGuide(() => game && game.toggleSkills()));
+
+      const btnLater = document.createElement('button');
+      btnLater.className = 'pixel-btn';
+      btnLater.textContent = '알겠어요 (계속 싸우기)';
+      btnLater.addEventListener('click', () => closeGuide());
+
+      actEl.appendChild(btnGo);
+      actEl.appendChild(btnLater);
+    } else if (key === 'stats') {
+      titleEl.textContent = '📊 스탯 포인트도 올려보세요!';
+      bodyEl.innerHTML = `
+        스킬을 잘 배우셨어요! 이제 남은 <strong>스탯 포인트</strong>로 캐릭터 자체를 강하게 만들 수 있습니다.<br /><br />
+        👉 <strong>C 키</strong> (또는 <strong>📊 C</strong> 버튼)를 눌러 <strong>데미지 · 공속 · 체력</strong> 등을 올려보세요!
+      `;
+      const btnGo = document.createElement('button');
+      btnGo.className = 'pixel-btn info-btn';
+      btnGo.textContent = '📊 지금 스탯 찍으러 가기 (C)';
+      btnGo.addEventListener('click', () => closeGuide(() => game && game.toggleStats()));
+
+      const btnLater = document.createElement('button');
+      btnLater.className = 'pixel-btn';
+      btnLater.textContent = '나중에 올리기';
+      btnLater.addEventListener('click', () => closeGuide());
+
+      actEl.appendChild(btnGo);
+      actEl.appendChild(btnLater);
+    } else if (key === 'loot') {
+      titleEl.textContent = '🎒 새 장비를 획득했어요!';
+      bodyEl.innerHTML = `
+        몬스터에게서 떨어진 장비는 <strong>가방(I 키)</strong>에 들어갑니다.<br />
+        장착한 장비는 <strong>게임이 끝나도 영구적으로 유지</strong>되니 좋은 템은 꼭 착용하세요!<br /><br />
+        👉 <strong>I 키</strong> (또는 <strong>🎒 I</strong> 버튼)를 열어 더블클릭하거나 <strong>[⭐ 최고 장비 자동 장착]</strong>을 눌러보세요!
+      `;
+      const btnAuto = document.createElement('button');
+      btnAuto.className = 'pixel-btn gold-btn';
+      btnAuto.textContent = '⭐ 지금 바로 자동 장착하기';
+      btnAuto.addEventListener('click', () => closeGuide(() => {
+        if (game) {
+          game.autoEquipBestGear();
+          game.showBanner('⭐ 최고 장비가 자동으로 장착되었습니다!');
+        }
+      }));
+
+      const btnOpen = document.createElement('button');
+      btnOpen.className = 'pixel-btn primary-btn';
+      btnOpen.textContent = '🎒 장비창 직접 열어보기 (I)';
+      btnOpen.addEventListener('click', () => closeGuide(() => game && game.toggleInventory()));
+
+      const btnLater = document.createElement('button');
+      btnLater.className = 'pixel-btn';
+      btnLater.textContent = '닫기';
+      btnLater.addEventListener('click', () => closeGuide());
+
+      actEl.appendChild(btnAuto);
+      actEl.appendChild(btnOpen);
+      actEl.appendChild(btnLater);
+    }
+
+    $('modal-guide').classList.remove('hidden');
+  }
+
   function syncLevelUpPauseUI() {
     const pauseOn = save.data.pauseOnLevelUp !== false;
     const pairs = [
@@ -563,6 +653,10 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     $('hud-kills').textContent = engine.kills;
     $('hud-gold').textContent = engine.runGold;
     $('hud-bag-count').textContent = p.inventory.length;
+    const hasBetterGear = engine.hasBetterGearInBag();
+    const invBtn = $('btn-inv-hud');
+    if (invBtn) invBtn.classList.toggle('has-upgrade', hasBetterGear);
+
     $('hud-skill-pts').textContent = p.skillPoints;
     const skBtn = $('btn-skills-hud');
     if (skBtn) skBtn.classList.toggle('has-pts', p.skillPoints > 0);
@@ -577,6 +671,12 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       lastRenderedStatPts = p.statPoints;
       renderStatsModal();
     }
+
+    // Beginner Guide HUD Callout Bubbles
+    const guideOn = save.data.beginnerGuide !== false;
+    if ($('tip-skills')) $('tip-skills').classList.toggle('hidden', !(guideOn && p.skillPoints > 0 && !engine.skillsOpen));
+    if ($('tip-stats')) $('tip-stats').classList.toggle('hidden', !(guideOn && p.statPoints >= 3 && p.skillPoints === 0 && !engine.statsOpen));
+    if ($('tip-inv')) $('tip-inv').classList.toggle('hidden', !(guideOn && hasBetterGear && !engine.inventoryOpen));
 
     // Player HP Bar HUD
     const hpPct = Math.max(0, Math.min(100, (p.hp / p.maxHp) * 100));
@@ -603,7 +703,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
       lastInvHash = hash;
       const wRow = $('hud-weapons');
       wRow.innerHTML = '';
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 7; i++) {
         const slot = document.createElement('div');
         slot.className = 'inv-slot';
         if (wEntries[i]) {
@@ -722,14 +822,29 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     game.startRun(selectedCharId, selectedStageId);
   }
 
-  function showLootToast(item) {
+  function showLootToast(item, isUpgrade = false) {
     const el = $('loot-toast');
     el.style.borderColor = item.color;
     const ilv = RS.loot.getItemLevel(item);
-    el.innerHTML = `<span style="color:${item.color}">[${item.rarityLabel} Lv.${ilv}] ${item.name}</span> 획득! <span style="color:#b7bed9">(I키로 장착)</span>`;
+    el.innerHTML = `<span><span style="color:${item.color}">[${item.rarityLabel} Lv.${ilv}] ${item.name}</span> 획득!</span>` +
+      (isUpgrade
+        ? `<button id="btn-toast-quick-equip" class="toast-equip-btn">⭐ 바로 장착</button>`
+        : `<span style="color:#b7bed9">(I키로 확인)</span>`);
+    const qBtn = $('btn-toast-quick-equip');
+    if (qBtn) {
+      qBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (game && game.equipItem(item.uid)) {
+          el.innerHTML = `<span style="color:#47ff6b">✔ [${item.name}] 즉시 장착 완료!</span>`;
+          if (game.inventoryOpen) renderInventoryModal();
+          if (toastTimer) clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => el.classList.add('hidden'), 1500);
+        }
+      });
+    }
     el.classList.remove('hidden');
     if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), isUpgrade ? 4800 : 2600);
     if (game && game.inventoryOpen) renderInventoryModal();
   }
 
@@ -986,6 +1101,7 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     $('modal-inventory').classList.add('hidden');
     $('modal-stats').classList.add('hidden');
     $('modal-skills').classList.add('hidden');
+    $('modal-guide').classList.add('hidden');
     $('modal-result').classList.add('hidden');
     $('modal-levelup').classList.add('hidden');
     $('modal-chest').classList.add('hidden');
@@ -1031,8 +1147,13 @@ window.RetroSurvivor = window.RetroSurvivor || {};
           $('modal-skills').classList.remove('hidden');
         } else {
           $('modal-skills').classList.add('hidden');
+          // After first skill point is spent and user closes skill tree, gently guide to Stats (C)!
+          if (game && game.player && game.player.statPoints >= 3 && game.state === 'playing') {
+            game.triggerGuide('stats');
+          }
         }
       },
+      onGuideTrigger: showContextualGuide,
       onLootPickup: showLootToast,
       onLootAutoSell: showAutoSellToast,
       onSpeedChange: updateSpeedButton,
@@ -1044,7 +1165,27 @@ window.RetroSurvivor = window.RetroSurvivor || {};
     renderCodex();
     updateMetaStats();
     updateMuteButtons();
+    updateGuideButtons();
     syncInvPauseUI();
+
+    const toggleBeginnerGuide = () => {
+      audio.playClick();
+      save.setBeginnerGuide(save.data.beginnerGuide === false);
+      updateGuideButtons();
+    };
+    $('btn-guide-title').addEventListener('click', toggleBeginnerGuide);
+    $('btn-guide-pause').addEventListener('click', toggleBeginnerGuide);
+
+    $('btn-auto-equip-best').addEventListener('click', () => {
+      if (!game || !game.player || game.state === 'title') return;
+      const cnt = game.autoEquipBestGear();
+      if (cnt > 0) {
+        selectedInvRef = null;
+        renderInventoryModal();
+      } else {
+        audio.playClick();
+      }
+    });
     syncStatsPauseUI();
     syncSkillsPauseUI();
 
